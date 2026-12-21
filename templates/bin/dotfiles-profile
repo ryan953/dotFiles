@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Prints this host's dotFiles profile: work, personal or srv.
+#
+# Order: $DOTFILES_PROFILE, then the profile file, then detection.
+# The file wins over detection because a personal laptop can also hold a
+# getsentry clone. `--init` writes the detected profile when the file is absent.
+set -euo pipefail
+
+profile_file="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/profile"
+
+detect () {
+  case "$(uname)" in
+    Linux) echo srv ;;
+    Darwin)
+      if [ -d "$HOME/code/sentry" ] || command -v box > /dev/null 2>&1; then
+        echo work
+      else
+        echo personal
+      fi
+    ;;
+    *) echo personal ;;
+  esac
+}
+
+check () {
+  case "$1" in
+    work | personal | srv) echo "$1" ;;
+    *) echo "dotfiles-profile: unknown profile '$1' (want work, personal or srv)" >&2; exit 1 ;;
+  esac
+}
+
+if [ "${1:-}" = "--init" ]; then
+  if [ ! -s "$profile_file" ]; then
+    mkdir -p "$(dirname "$profile_file")"
+    detect > "$profile_file"
+    echo "   --- Wrote profile '$(cat "$profile_file")' to $profile_file" >&2
+  fi
+fi
+
+if [ -n "${DOTFILES_PROFILE:-}" ]; then
+  check "$DOTFILES_PROFILE"
+elif [ -s "$profile_file" ]; then
+  check "$(tr -d '[:space:]' < "$profile_file")"
+else
+  detect
+fi
