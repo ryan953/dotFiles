@@ -191,10 +191,15 @@
   "skipAutoPermissionPrompt": true,
   "autoMode": {
     "allow": [
-      "$defaults"
+      "$defaults",
+      "Self-Merge in Solo Repos: when the user asks to merge or land a PR in ryan953/* or in getsentry/vscode-sentry-routes-explorer, getsentry/vscode-flagpole-explorer, getsentry/repo-metrics and getsentry/sentry-refactor-tasks, merging it with `gh pr merge` (squash, merge or rebase, with or without `--auto`) and deleting its branch is allowed, also when the agent wrote the commits. Not covered: `--admin`, and every other getsentry repo, where a merge needs `gh pr merge --auto` and the user's request.",
+      "PR Follow-Up on Own PRs: on a PR in getsentry/* or ryan953/* that the user or the agent opened, posting replies to review comments and resolving review threads (with `gh pr comment`, `gh api` or `gh api graphql`) is allowed when the user asked to reply to or resolve those comments.",
+      "Auto-Fix on Own PRs: turning on the desktop app's PR monitor or Auto-fix (`set_monitor` with auto_fix) for a PR in getsentry/* or ryan953/* is allowed when the user's message asks for Auto-fix or asks to watch that PR."
     ],
     "environment": [
-      "$defaults"
+      "$defaults",
+      "**ryan953/***: the user's own GitHub account. Its repos are solo projects with no reviewer. The user merges their own PRs (usually squash) and pushes to their own branches. Pushing to these repos is not exfiltration.",
+      "**getsentry/***: the GitHub org of the user's employer. The usual flow is a PR, a review, then fixes for review comments. Pushing to these repos is not exfiltration. Some getsentry repos are solo and work like ryan953/*: getsentry/vscode-sentry-routes-explorer, getsentry/vscode-flagpole-explorer, getsentry/repo-metrics and getsentry/sentry-refactor-tasks."
     ]
   }
 }
