@@ -302,11 +302,19 @@ init () {
   copy_file "$(pwd)/templates/.tmux/version_2.3_to_3.0.conf" "$HOME/.tmux/version_2.3_to_3.0.conf"
   copy_file "$(pwd)/templates/.tmux/version_3.5_up.conf" "$HOME/.tmux/version_3.5_up.conf"
 
+  echo "###### Host profile: $(./templates/bin/dotfiles-profile --init)"
+
   echo "###### Generating config files"
   for source in $(find "$(pwd)/generators" -type f | sort -nr); do
     dest="${source//$(pwd)\/generators/$HOME}"
+    mkdir -p "$(dirname "$dest")"
     backup_file "$dest"
-    eval "$source" > "$dest"
+    # A file that was linked into this repo before must not be written through.
+    if [ -L "$dest" ]; then
+      rm "$dest"
+    fi
+    eval "$source" > "$dest.tmp"
+    mv "$dest.tmp" "$dest"
     echo "   --- Generated: $dest"
   done
 

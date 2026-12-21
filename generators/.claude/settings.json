@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Writes this host's ~/.claude/settings.json from claude/settings/*.json.
+set -euo pipefail
+root="${0%/generators/*}"
+exec python3 "$root/claude/build-settings.py"
