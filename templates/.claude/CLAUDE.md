@@ -11,23 +11,23 @@ Prefer TypeScript for new code.
 
 ## Writing
 
-Be specific when referencing other works or sources. 
+Be specific when referencing other works or sources.
 Don't try to be over-precise or over-certain when summarizing or making conclusions.
 Try not to use contrastive negation all the time
 
 ## PR Descriptions
 Keep PR descriptions focused on the reasons for a change, and any interesting or non-obvious design choices.
 The description should include why, and an overview of how we're achieving some goal. If there are obvious approaches not chosen we should call them out and explain why we're not doing that.
-Include references to dependencies if there are other PRs or files to that should change before/after this set.
+Include references to dependencies if there are other PRs or files that should change before/after this set.
 
 PRs should also always call out the names of any feature-flags being used, so people can test the changes properly.
-Include screenshots whenever possible, to people have a visual reference.
+Include screenshots whenever possible, so people have a visual reference.
 
 ## Code Comments
 
-Keep code comments focused on the rational for a design choice.
+Keep code comments focused on the rationale for a design choice.
 The purpose is not to re-state what the code is already doing, unless the code is non-conventional or is too terse.
-Do not reference other places, especially external sources, or previous descisions that are no longer part of the codebase. Just explain the reasons why this was chosen, rarely compare to other options unless they're the obvious paths not taken.
+Do not reference other places, especially external sources, or previous decisions that are no longer part of the codebase. Just explain the reasons why this was chosen, rarely compare to other options unless they're the obvious paths not taken.
 Comments should be to the point, and not "AI slop"
 
 ## Code Search & Intelligence
