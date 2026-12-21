@@ -129,6 +129,47 @@ install_repo_metrics () {
   ) || echo "   --- Failed to install repo-metrics; skipping"
 }
 
+# Claude Code, its plugins and skills. Plugins come from the generated
+# settings, so each host installs only what its profile enables.
+install_claude () {
+  if ! command -v claude > /dev/null; then
+    curl -fsSL https://claude.ai/install.sh | bash
+    export PATH="$HOME/.local/bin:$PATH"
+  fi
+
+  echo "###### Installing Claude plugins"
+  python3 - "$HOME/.claude/settings.json" <<'PY' | while IFS=$'\t' read -r kind value; do
+import json, sys
+settings = json.load(open(sys.argv[1]))
+for market in settings.get("extraKnownMarketplaces", {}).values():
+    source = market["source"]
+    print("marketplace\t" + (source.get("repo") or source.get("path")))
+for plugin, enabled in settings.get("enabledPlugins", {}).items():
+    if enabled:
+        print("plugin\t" + plugin)
+PY
+    case "$kind" in
+      marketplace) claude plugin marketplace add "${value/#\~/$HOME}" || true ;;
+      plugin) claude plugin install "$value" || true ;;
+    esac
+  done
+
+  echo "###### Installing skills with dotagents"
+  if [ -d "$HOME/code/skills/skills" ]; then
+    mkdir -p "$HOME/.agents/sources"
+    ln -sfn "$HOME/code/skills" "$HOME/.agents/sources/skills"
+  fi
+  # The lock was linked into this repo before. It is per host now.
+  if [ -L "$HOME/.agents/agents.lock" ]; then
+    rm "$HOME/.agents/agents.lock"
+  fi
+  if command -v npx > /dev/null; then
+    npx -y @sentry/dotagents --user install
+  else
+    echo "   --- npx not found. Install Node, then run: npx @sentry/dotagents --user install"
+  fi
+}
+
 file_exists_indicator () {
   file="${1:-}"
 
@@ -351,19 +392,12 @@ init () {
 
       npm install -g @playwright/cli@latest
 
-      npx @sentry/dotagents --user install
-
-      curl -fsSL https://claude.ai/install.sh | bash
-      claude plugin marketplace add anthropics/claude-plugins-official
-      claude plugin install code-review@claude-plugins-official
-      claude plugin install playground@claude-plugins-official
-      claude plugin install pr-review-toolkit@claude-plugins-official
-      claude plugin install skill-creator@claude-plugins-official
-      claude plugin install typescript-lsp@claude-plugins-official
     ;;
     Linux)
     ;;
   esac
+
+  install_claude
   echo "###### Done"
 
   echo ""
