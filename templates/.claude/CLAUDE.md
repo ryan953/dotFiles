@@ -1,9 +1,9 @@
 Simplify output. Remove fluff.
 
-Verify before asserting answers.
+Verify before asserting answers. A wrong answer said with confidence costs more time than a check.
 
 ## Package Manager
-Detect from project: `package.json` → check `packageManager` field or lockfile (`pnpm-lock.yaml`, `yarn.lock`, `package-lock.json`)
+Detect from project: `package.json` → check `packageManager` field or lockfile (`pnpm-lock.yaml`, `yarn.lock`, `package-lock.json`). The wrong manager rewrites or adds a lockfile.
 
 When starting a new JavaScript or TypeScript project prefer `pnpm` and the latest release of Node v24
 
@@ -43,8 +43,8 @@ Example
 Rewrite Zodios
   `ast-grep -p 'new Zodios($URL,  $CONF as const,)' -l ts -r 'new Zodios($URL, $CONF)' -i`
 
-When searching code **prefer ast-grep, or the language-specific LSP instead of the Grep** or Read tool calls. These are 
-faster, more precise, and avoids reading entire files.
+When searching code, prefer ast-grep or the language-specific LSP to Grep or Read. These are
+faster, more precise, and avoid reading entire files.
 
 LSP includes:
 - `workspaceSymbol` to find where something is defined
@@ -54,7 +54,7 @@ LSP includes:
 
 Use Grep only when LSP isn't available or for text/pattern searches (comments, strings, config).
 
-**Always**: After writing or editing code, check LSP diagnostics and fix errors before proceeding.
+After writing or editing code, check LSP diagnostics and fix errors before proceeding. The `lint.sh` hook runs linters only, not the type checker.
 
 ## Testing Philosophy
 - Write tests for React components using React Testing Library
