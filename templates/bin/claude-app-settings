@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Export or import Claude.app preferences through ~/.dotFiles/claude/app/<profile>.json.
+exec "$HOME/.dotFiles/claude/app-settings.py" "$@"

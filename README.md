@@ -82,6 +82,15 @@ The `agents` step then installs the plugins that `settings.json` turns on, and l
 The Claude app also writes to `~/.claude/settings.json`. Run `claude-settings-drift` to list those writes, copy the wanted ones into a layer, and run `./install.sh generate`. The hourly update leaves the file alone while it has such writes, so a change to `claude/` waits for that too.
 
 
+# Claude.app preferences
+
+The desktop app keeps its own preferences (Remote Control, browser, environments) and does not sync them. To copy them to another laptop:
+
+1. Run `claude-app-settings export`. It writes `claude/app/<profile>.json`. Commit that file: this repo is public, so look at the folder names in it first.
+2. On the other laptop, quit Claude.app and run `claude-app-settings import`. Add `--profile work` to use the file of a different profile.
+3. Ask Claude to apply the `code_tab` values, and set the `manual` values by hand in Settings.
+
+
 # Auto-pull
 
 `~/bin/dotfiles-pull` runs hourly and fast-forwards this repo to `main`. Then it runs
