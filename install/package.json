@@ -1,0 +1,10 @@
+{
+  "name": "dotfiles-installer",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/lib.test.mjs" },
+  "dependencies": {
+    "zx": "8.8.5"
+  }
+}

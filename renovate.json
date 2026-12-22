@@ -1,0 +1,42 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "customManagers": [
+    {
+      "description": "github('owner/repo', 'tag') in the installer config",
+      "customType": "regex",
+      "managerFilePatterns": ["/^install/config\\.mjs$/"],
+      "matchStrings": ["\\bgithub\\('(?<depName>[^']+)', '(?<currentValue>[^']+)'\\)"],
+      "datasourceTemplate": "github-releases"
+    },
+    {
+      "description": "npm('package', 'version') in the installer config",
+      "customType": "regex",
+      "managerFilePatterns": ["/^install/config\\.mjs$/"],
+      "matchStrings": ["\\bnpm\\('(?<depName>[^']+)', '(?<currentValue>[^']+)'\\)"],
+      "datasourceTemplate": "npm"
+    },
+    {
+      "description": "git('owner/repo', 'branch', 'commit') in the installer config, for repos without releases",
+      "customType": "regex",
+      "managerFilePatterns": ["/^install/config\\.mjs$/"],
+      "matchStrings": ["\\bgit\\('(?<depName>[^']+)', '(?<currentValue>[^']+)', '(?<currentDigest>[a-f0-9]{40})'\\)"],
+      "datasourceTemplate": "git-refs",
+      "packageNameTemplate": "https://github.com/{{{depName}}}"
+    },
+    {
+      "description": "A shell variable, after a `# renovate: datasource=... depName=...` comment",
+      "customType": "regex",
+      "managerFilePatterns": ["/^install\\.sh$/"],
+      "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+\\w+=\"(?<currentValue>[^\"]+)\""]
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "One pull request a month for repos followed by commit",
+      "matchDatasources": ["git-refs"],
+      "groupName": "tmux plugins",
+      "schedule": ["* 0-5 1 * *"]
+    }
+  ]
+}
