@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Fast-forwards the dotfiles checkout to GitHub's main, then links any new files.
+# Runs hourly: from launchd on macOS, from a systemd user timer on Linux.
+#
+# It never stashes, merges or overwrites. When local work is in the way it leaves
+# everything as it is and exits 1, and the prompt shows how far behind we are.
+# It doesn't install packages or run generators.
+set -euo pipefail
+
+# Links the files that a pull added to templates/ into ~
+link_new_files () { # <before>
+  local file dest
+  git diff -z --name-only --no-renames --diff-filter=A "$1" HEAD -- templates \
+    | while IFS= read -r -d '' file; do
+      dest="$HOME/${file#templates/}"
+      if [ -e "$dest" ] || [ -L "$dest" ]; then
+        echo "Not linked, already exists: $dest"
+      else
+        mkdir -p "$(dirname "$dest")"
+        ln -s "$PWD/$file" "$dest"
+        echo "Linked: $dest"
+      fi
+    done
+}
+
+main () {
+  # launchd and systemd start us with a bare PATH
+  export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+  export GIT_TERMINAL_PROMPT=0
+
+  local root branch url before
+  root="$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)"
+  cd "$root"
+
+  # The repo is public, so fetch over https: no ssh key to unlock in the background
+  url="$(git remote get-url origin | sed -E 's#^(ssh://)?git@github\.com[:/]#https://github.com/#')"
+  git fetch --quiet "$url" "+refs/heads/main:refs/remotes/origin/main"
+
+  branch="$(git symbolic-ref --quiet --short HEAD || echo "a detached HEAD")"
+  if [ "$branch" != "main" ]; then
+    echo "Not pulling: $root is on $branch"
+    return
+  fi
+
+  before="$(git rev-parse HEAD)"
+  git merge --quiet --ff-only refs/remotes/origin/main
+  if [ "$(git rev-parse HEAD)" = "$before" ]; then return; fi
+
+  echo "$(date '+%Y-%m-%d %H:%M') Updated $root"
+  git --no-pager log --oneline "$before..HEAD"
+  link_new_files "$before"
+}
+
+main "$@"
