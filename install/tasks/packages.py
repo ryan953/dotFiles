@@ -46,6 +46,18 @@ def binaries():
         raise RuntimeError(f"could not install {', '.join(failures)}")
 
 
+@task("fnm", on="linux", needs=["apt"])
+def fnm():
+    folder = HOME / "bin"
+    if config.FNM.version in ask(t"{folder}/fnm --version").stdout.split():
+        raise Skip(f"{config.FNM.version} is installed")
+    folder.mkdir(exist_ok=True)
+    with TemporaryDirectory() as tmp:
+        run(t"curl -fsSL {config.FNM.release_url(config.FNM_ARCHIVE)} -o {tmp}/fnm.zip")
+        run(t"unzip -q {tmp}/fnm.zip -d {tmp}")
+        run(t"install -m 755 {tmp}/fnm {folder}/fnm")
+
+
 # macOS
 
 
@@ -149,3 +161,19 @@ def repo_metrics():
     if not ARM:
         raise Skip("no release build for Intel")
     ensure_binary(config.REPO_METRICS, HOME / "bin")
+
+
+# Both
+
+
+def install_node():
+    """The latest stable Node, as fnm's default."""
+    # Not `fnm install --latest`, which also picks alpha releases
+    names = [line.split()[0] for line in output(t"fnm ls-remote").splitlines() if line.strip()]
+    latest = [name for name in names if re.fullmatch(r"v\d+\.\d+\.\d+", name)][-1]
+    run(t"fnm install {latest}")
+    run(t"fnm default {latest}")
+
+
+node_darwin = task("node", on="darwin", needs=["brew-bundle"])(install_node)
+node_linux = task("node", on="linux", needs=["fnm"])(install_node)

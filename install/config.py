@@ -42,6 +42,7 @@ APT_PACKAGES = [
     "direnv",
     "htop",
     "jq",
+    "libatomic1",  # Node links to it, and bare servers lack it
     "locales",
     "ripgrep",
     "silversearcher-ag",
@@ -62,6 +63,10 @@ LINUX_BINARIES = [
     Binary("eza", github("eza-community/eza", "v0.23.5"), f"eza_{target}"),
     Binary("delta", github("dandavison/delta", "0.25.0"), f"delta-{{tag}}-{target}"),
 ]
+
+# Node versions. On macOS it comes from the Brewfile.
+FNM = github("Schniz/fnm", "v1.39.0")
+FNM_ARCHIVE = "fnm-arm64.zip" if ARM else "fnm-linux.zip"
 
 REPO_METRICS = Binary("repo-metrics", github("ryan953/repo-metrics", "v0.2.0"), "repo-metrics-{tag}-aarch64-apple-darwin")
 

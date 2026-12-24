@@ -19,7 +19,7 @@ end
 tap "domt4/autoupdate", trusted: { commands: ["autoupdate"] }
 tap "umputun/apps", trusted: { formulae: ["revdiff"] }
 
-# Dependencies from install-zsh.sh
+# Command line tools
 brew "ast-grep"
 brew "bat"
 brew "colima"
@@ -44,6 +44,7 @@ brew "the_silver_searcher"
 brew "tmux"
 brew "umputun/apps/revdiff"
 brew "vim"
+brew "zsh"
 
 # Keep homebrew up to date
 brew "terminal-notifier"

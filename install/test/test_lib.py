@@ -248,7 +248,7 @@ class GitTest(TempDirTest):
         git(origin, "tag", "-a", "v1", "-m", "v1")
         third = commit()
         url = f"file://{origin}"
-        git(self.dir, "clone", "-q", "--depth", "1", url, clone)  # how install-zsh.sh leaves it
+        git(self.dir, "clone", "-q", "--depth", "1", url, clone)  # how the old install script left it
 
         for ref, expected in [(first, first), ("v1", second), (third, third), ("v1", second), (first, first)]:
             ensure_repo(url, clone, ref)
