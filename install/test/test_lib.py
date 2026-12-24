@@ -1,0 +1,338 @@
+# Run with: uv run --no-project --python 3.15 install/test/test_lib.py
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "install"))
+
+import config
+from lib.cleanup import find_leftovers, removal_command
+from lib.fetch import ensure_repo
+from lib.files import for_platform, list_files
+from lib.generate import generate
+from lib.link import adopt, force_link, inspect, link
+from lib.shell import ask, output, run
+from lib.skills import link_skills, prune_skills
+from lib.task import Skip, run_steps, select, step, task
+
+
+def git(cwd, *args):
+    command = ["git", "-C", cwd, "-c", "user.name=t", "-c", "user.email=t@example.com", *args]
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null"}
+    return subprocess.run(command, check=True, capture_output=True, text=True, env=env).stdout.strip()
+
+
+class TempDirTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name).resolve()
+
+
+class ShellTest(unittest.TestCase):
+    def test_values_are_quoted(self):
+        for value in ["it's a $HOME; b", "", "a  b", "$(id)", "*", 'a"b', "a\nb"]:
+            self.assertEqual(output(t"printf %s {value}"), value)
+
+    def test_a_value_joins_the_text_around_it(self):
+        self.assertEqual(output(t"echo {'/x y'}/z"), "/x y/z\n")
+
+    def test_lists_are_separate_arguments(self):
+        self.assertEqual(output(t"printf '%s,' {['a b', 'c']}"), "a b,c,")
+        self.assertEqual(output(t"{[]} echo hi"), "hi\n")
+
+    def test_shell_syntax_works(self):
+        self.assertEqual(output(t"printf %s {'a b'} | tr a-z A-Z"), "A B")
+        self.assertEqual(output(t"false || echo no"), "no\n")
+        self.assertEqual(output(t'bash -c "$(echo echo ok)"'), "ok\n")
+
+    def test_failures(self):
+        failed = ask(t"sh -c {'echo why >&2; exit 7'}")
+        self.assertEqual((failed.returncode, failed.stderr), (7, "why\n"))
+        for command in [t"false", t"false | cat", t"false; true"]:
+            with self.assertRaises(subprocess.CalledProcessError):
+                run(command)
+
+    def test_refuses_what_it_cannot_quote(self):
+        with self.assertRaises(TypeError):
+            run(f"echo {1}")
+        with self.assertRaises(TypeError):
+            run(t"echo {1:>5}")
+
+
+class LinkTest(TempDirTest):
+    def setUp(self):
+        super().setUp()
+        self.source = self.dir / "repo"
+        self.dest = self.dir / "home/nested/file"
+        self.source.write_text("repo")
+
+    def put(self, content):
+        self.dest.parent.mkdir(parents=True, exist_ok=True)
+        self.dest.write_text(content)
+
+    def test_creates_parents_and_is_a_noop_the_second_time(self):
+        self.assertEqual(link(self.source, self.dest), "missing")
+        self.assertEqual(self.dest.readlink(), self.source)
+        self.assertEqual(link(self.source, self.dest), "linked")
+
+    def test_replaces_an_identical_file(self):
+        self.put("repo")
+        self.assertEqual(link(self.source, self.dest), "same")
+        self.assertEqual(inspect(self.source, self.dest), "linked")
+        self.assertEqual(os.listdir(self.dest.parent), ["file"])
+
+    def test_replaces_a_dangling_link_but_not_one_to_something_else(self):
+        self.dest.parent.mkdir(parents=True)
+        self.dest.symlink_to("/nowhere")
+        self.assertEqual(link(self.source, self.dest), "stale")
+        self.dest.unlink()
+        self.dest.symlink_to("/usr")
+        self.assertEqual(link(self.source, self.dest), "conflict")
+        self.assertEqual(self.dest.readlink(), Path("/usr"))
+
+    def test_leaves_the_repo_alone_when_a_parent_directory_is_the_link(self):
+        (self.dir / "repodir").mkdir()
+        (self.dir / "repodir/file").write_text("repo")
+        (self.dir / "linked").symlink_to(self.dir / "repodir")
+        self.assertEqual(link(self.dir / "repodir/file", self.dir / "linked/file"), "linked")
+        self.assertEqual((self.dir / "repodir/file").read_text(), "repo")
+
+    def test_an_edited_file_is_left_alone_until_forced_or_adopted(self):
+        self.put("mine")
+        self.assertEqual(link(self.source, self.dest), "conflict")
+        self.assertEqual(self.dest.read_text(), "mine")
+
+        saved = force_link(self.source, self.dest)
+        self.assertEqual(saved.read_text(), "mine")
+        self.assertEqual(self.dest.read_text(), "repo")
+
+        self.dest.unlink()
+        self.put("mine again")
+        self.assertNotEqual(force_link(self.source, self.dest), saved)
+        self.assertEqual(saved.read_text(), "mine")
+
+        self.dest.unlink()
+        self.put("adopted")
+        adopt(self.source, self.dest)
+        self.assertEqual(self.source.read_text(), "adopted")
+        self.assertEqual(inspect(self.source, self.dest), "linked")
+
+    def test_generate_backs_up_edits_but_not_its_own_output(self):
+        written = {}
+        self.source.chmod(0o755)
+
+        def script(body):
+            self.source.write_text(f"#!/bin/sh\n{body}\n")
+
+        script("echo one")
+        self.assertIsNone(generate(self.source, self.dest, written))
+        script("echo two")
+        self.assertIsNone(generate(self.source, self.dest, written))
+        self.assertEqual(self.dest.read_text(), "two\n")
+
+        script("echo partial; exit 1")
+        with self.assertRaises(subprocess.CalledProcessError):
+            generate(self.source, self.dest, written)
+        self.assertEqual(self.dest.read_text(), "two\n")
+
+        self.put("mine")
+        self.dest.chmod(0o600)
+        script("echo three")
+        self.assertEqual(generate(self.source, self.dest, written).read_text(), "mine")
+
+
+class SkillsTest(TempDirTest):
+    def setUp(self):
+        super().setUp()
+        self.sources = self.dir / "sources"
+        self.folder = self.dir / "home/skills"
+        self.aside = self.dir / "aside"
+        self.wanted = {name: self.sources / name for name in ("commit", "diff")}
+        for source in self.wanted.values():
+            source.mkdir(parents=True)
+            (source / "SKILL.md").write_text("repo")
+
+    def link(self):
+        link_skills(self.wanted, self.folder, self.aside)
+
+    def test_moves_old_copies_aside_and_leaves_other_links(self):
+        for _ in range(2):  # the second time, `aside` already has one
+            shutil.rmtree(self.folder, ignore_errors=True)
+            (self.folder / "commit").mkdir(parents=True)
+            (self.folder / "commit/SKILL.md").write_text("old copy")
+            (self.folder / "diff").symlink_to("/usr")
+            self.link()
+            self.link()
+            self.assertEqual(sorted(os.listdir(self.folder)), ["commit", "diff"])
+            self.assertEqual((self.folder / "commit/SKILL.md").read_text(), "repo")
+            self.assertEqual((self.folder / "diff").readlink(), Path("/usr"))
+        self.assertEqual([f.read_text() for f in self.aside.glob("*/SKILL.md")], ["old copy"] * 2)
+
+    def test_prunes_only_its_own_links(self):
+        self.link()
+        (self.folder / "mine").mkdir()
+        (self.folder / "other").symlink_to("/usr")
+        (self.folder / "gone").symlink_to(self.sources / "gone")
+        (self.folder / "dangling").symlink_to("../nowhere")
+        prune_skills({"commit": self.wanted["commit"]}, self.folder, self.sources)
+        self.assertEqual(sorted(os.listdir(self.folder)), ["commit", "mine", "other"])
+
+
+class CleanupTest(TempDirTest):
+    def test_reports_broken_links_and_leftovers_but_not_your_own_files(self):
+        (self.dir / "bin").mkdir()
+        (self.dir / "bin/broken").symlink_to("/nowhere")
+        (self.dir / "bin/works").symlink_to("/usr")
+        (self.dir / "bin/mine").write_text("a file of my own")
+        (self.dir / ".volta").mkdir()
+        agent = "Library/LaunchAgents/com.example.old.plist"
+        (self.dir / agent).parent.mkdir(parents=True)
+        (self.dir / agent).touch()
+
+        links = ["bin/broken", "bin/works", "bin/mine", "bin/gone"]
+        found = find_leftovers(self.dir, links, [".volta", ".nvm", agent])
+        self.assertEqual(found, [".volta", agent, "bin/broken"])
+        self.assertEqual(
+            [removal_command(self.dir, path) for path in found],
+            [
+                "rm -rf ~/.volta",
+                f"launchctl bootout gui/$UID/com.example.old; rm ~/{agent}",
+                "rm ~/bin/broken",
+            ],
+        )
+
+    def test_the_lists_need_no_quoting_and_name_nothing_we_install(self):
+        paths = config.REMOVED_LINKS + config.REMOVED
+        self.assertEqual([p for p in paths if not re.fullmatch(r"[\w./-]+", p) or p.startswith("/")], [])
+        installed = list_files(ROOT / "templates") + list_files(ROOT / "generators")
+        self.assertEqual([p for p in paths if any(f == p or f.startswith(f"{p}/") for f in installed)], [])
+
+
+class TaskTest(unittest.TestCase):
+    def test_a_failure_blocks_what_needs_it_and_nothing_else(self):
+        ran = []
+
+        def ok(name, **options):
+            return task(name, **options)(lambda: ran.append(name))
+
+        @task("bad")
+        def bad():
+            raise RuntimeError("no")
+
+        @task("skipped")
+        def skipped():
+            raise Skip("done")
+
+        results = run_steps([
+            step("one", "", [bad, ok("child", needs=["bad"]), ok("grandchild", needs=["child"])]),
+            step("two", "", [skipped, ok("after-skip", needs=["skipped"])]),
+        ])
+        self.assertEqual(ran, ["after-skip"])
+        self.assertEqual([r.status for r in results], ["failed", "blocked", "blocked", "skipped", "ok"])
+
+    def test_select_takes_steps_or_single_tasks_and_rejects_typos(self):
+        x, y, z = (task(name)(lambda: None) for name in "xyz")
+        steps = [step("a", "", [x, y]), step("b", "", [z])]
+        self.assertEqual([t.name for s in select(steps, ["a:y", "b"]) for t in s.tasks], ["y", "z"])
+        with self.assertRaisesRegex(ValueError, "Unknown step: a:nope"):
+            select(steps, ["a:nope"])
+
+
+class ConfigTest(unittest.TestCase):
+    def test_for_platform_drops_only_the_other_os(self):
+        only = {"darwin": ["Library/", "bin/gs"], "linux": ["bin/inotify"]}
+        files = [".zshrc", "Library/a", "bin/gs", "bin/gs2", "bin/inotify"]
+        self.assertEqual(for_platform(files, only, "linux"), [".zshrc", "bin/gs2", "bin/inotify"])
+        self.assertEqual(for_platform(files, only, "darwin"), [".zshrc", "Library/a", "bin/gs", "bin/gs2"])
+
+    def test_renovate_can_see_every_pin(self):
+        managers = json.loads((ROOT / "renovate.json").read_text())["customManagers"]
+        code = re.sub(r"^#.*$", "", (ROOT / "install/config.py").read_text(), flags=re.MULTILINE)
+
+        def count(text, patterns):
+            # JavaScript and Python spell named groups differently
+            return sum(len(re.findall(p.replace("(?<", "(?P<"), text)) for p in patterns)
+
+        patterns = [p for m in managers if "config" in m["managerFilePatterns"][0] for p in m["matchStrings"]]
+        self.assertEqual(count(code, patterns), count(code, [r"\b(?:github|git)\("]))
+        self.assertEqual(count((ROOT / "install.sh").read_text(), managers[-1]["matchStrings"]), 1)
+
+
+class GitTest(TempDirTest):
+    def test_ensure_repo_moves_to_the_pin_and_the_clone_can_still_be_pulled(self):
+        origin, clone, fresh = self.dir / "origin", self.dir / "clone", self.dir / "fresh"
+
+        def commit():
+            git(origin, "commit", "-q", "--allow-empty", "-m", "x")
+            return git(origin, "rev-parse", "HEAD")
+
+        git(self.dir, "init", "-q", origin)
+        git(origin, "config", "uploadpack.allowFilter", "true")  # as GitHub does
+        first, second = commit(), commit()
+        git(origin, "tag", "-a", "v1", "-m", "v1")
+        third = commit()
+        url = f"file://{origin}"
+        git(self.dir, "clone", "-q", "--depth", "1", url, clone)  # how the old install script left it
+
+        for ref, expected in [(first, first), ("v1", second), (third, third), ("v1", second), (first, first)]:
+            ensure_repo(url, clone, ref)
+            self.assertEqual(git(clone, "rev-parse", "HEAD"), expected)
+        git(clone, "pull", "-q", "--ff-only")
+        self.assertEqual(git(clone, "rev-parse", "HEAD"), third)
+
+        ensure_repo(url, fresh, "v1")
+        self.assertEqual(git(fresh, "rev-parse", "HEAD"), second)
+
+    def test_dotfiles_pull_fast_forwards_and_leaves_local_work_alone(self):
+        origin, clone = self.dir / "origin", self.dir / "clone"
+        (origin / "templates/bin").mkdir(parents=True)
+        shutil.copy(ROOT / "templates/bin/dotfiles-pull", origin / "templates/bin/dotfiles-pull")
+        (origin / "install.sh").write_text('#!/bin/sh\necho "installed $*"\n')
+        (origin / "install.sh").chmod(0o755)
+        rc = clone / "rc"
+
+        def publish(content):
+            (origin / "rc").write_text(content)
+            git(origin, "add", "-A")
+            git(origin, "commit", "-q", "-m", content)
+
+        def pull():
+            return subprocess.run([self.dir / "pull"], check=True, capture_output=True, text=True).stdout
+
+        git(self.dir, "init", "-q", "-b", "main", origin)
+        publish("one")
+        git(self.dir, "clone", "-q", origin, clone)
+        (self.dir / "pull").symlink_to(clone / "templates/bin/dotfiles-pull")  # as in ~/bin
+
+        self.assertEqual(pull(), "")
+        publish("two")
+        self.assertRegex(pull(), r"two\ninstalled link\n$")
+        self.assertEqual(rc.read_text(), "two")
+
+        (clone / "other").write_text("unrelated work")
+        publish("three")
+        pull()
+        self.assertEqual(rc.read_text(), "three")
+
+        rc.write_text("mine")
+        publish("four")
+        with self.assertRaises(subprocess.CalledProcessError):
+            pull()
+        self.assertEqual(rc.read_text(), "mine")
+        self.assertIn("behind 1", git(clone, "status", "-sb"))
+
+        git(clone, "checkout", "-q", "-b", "topic")
+        self.assertIn("is on topic", pull())
+        self.assertEqual(rc.read_text(), "mine")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,28 @@
+name: install
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      # Gets the pinned uv and Python the way a real machine does
+      - run: ./install.sh --list
+      - run: ~/.local/bin/uv run --no-project --managed-python --python "$(cat install/.python-version)" install/test/test_lib.py -v
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:latest", "ubuntu:22.04", "debian:12"]
+    steps:
+      - uses: actions/checkout@v7
+      - run: install/test/linux.sh ${{ matrix.image }}

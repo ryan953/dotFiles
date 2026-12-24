@@ -23,7 +23,7 @@ set -e
 # leaves Linear ids as plain text and everything else untouched.
 #
 # Run now: ~/.dotFiles/generators/.config/alacritty/hints-linear.toml > ~/.config/alacritty/hints-linear.toml
-# Or re-run every generator: ~/.dotFiles/install-zsh.sh
+# Or re-run every generator: ~/.dotFiles/install.sh generate
 
 # Team keys that match too much ordinary text to be worth linking.
 EXCLUDE=""

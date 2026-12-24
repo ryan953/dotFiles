@@ -7,8 +7,7 @@ set -e
 # Runs ~/bin/dotfiles-pull at login and every hour. The Linux equivalent is
 # templates/.config/systemd/user/dotfiles-pull.timer.
 #
-# Load:    launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.ryan953.dotfiles.pull.plist
-#          (also happens at login, once the plist is there)
+# Load:    ./install.sh link generate schedule
 # Unload:  launchctl bootout gui/$UID/com.ryan953.dotfiles.pull
 # Run now: launchctl kickstart gui/$UID/com.ryan953.dotfiles.pull
 # Log:     ~/Library/Logs/dotfiles-pull.log
