@@ -23,10 +23,6 @@ echo_path () {
 }
 export PATH=$HOME/bin:$HOME/.local/bin:$HOME/go/bin:$PATH
 
-if command -v brew > /dev/null; then
-  alias ctags="$(brew --prefix)/bin/ctags"
-fi
-
 export EDITOR=$(command -v vim)
 export VISUAL=$(command -v vim)
 export BAT_THEME="TwoDark"
@@ -47,6 +43,11 @@ bindkey '^[[B' down-line-or-search # down arrow
 export TIME_STYLE=long-iso
 alias cat='bat'
 
+if [[ "$(uname)" == Darwin ]]; then
+  alias ls='ls -G'
+else
+  alias ls='ls --color=auto'
+fi
 alias ll='eza -l --group --git'
 alias la='eza -l --group --git --all'
 alias tree='eza -l --group --git --all --tree --level=2'
@@ -104,11 +105,14 @@ export FZF_ALT_C_OPTS="$FZF_PREVIEW $FZF_LAYOUT $FZF_OPTS"
 # Via: https://medium.com/better-programming/boost-your-command-line-productivity-with-fuzzy-finder-985aa162ba5d
 
 # like normal z when used with arguments but displays an fzf prompt when used without.
+# The z and fz plugins each alias z when they load, so fz's atload below removes that.
 unalias z 2> /dev/null
 z() {
-  [ $# -gt 0 ] && _z "$*" && return
-  cd "$(_z -l 2>&1 | fzf --height 40% --nth 2.. --inline-info +s --tac --query "${*##-* }" | sed 's/^[0-9,.]* *//')"
+  [ $# -gt 0 ] && zshz "$*" && return
+  cd "$(zshz -l 2>&1 | fzf --height 40% --nth 2.. --inline-info +s --tac --query "${*##-* }" | sed 's/^[0-9,.]* *//')"
 }
+# fz completes `z <Tab>` with this. It expects _z, but Oh-My-Zsh's z plugin has zshz.
+FZ_HISTORY_CD_CMD=zshz
 
 # }}}
 
@@ -239,7 +243,7 @@ zinit wait lucid for \
 
 # Other plugins (turbo mode)
 zinit wait lucid for \
-  changyuheng/fz \
+  atload"unalias z" changyuheng/fz \
   lukechilds/zsh-better-npm-completion
 
 # Completions - load in turbo mode and replay
@@ -265,7 +269,8 @@ zinit wait lucid for \
 # Override the generated .p10k.zsh file
 [[ -f ~/.p10k.overrides.zsh ]] && source ~/.p10k.overrides.zsh
 
-[[ -f "${XDG_CONFIG_HOME:-$HOME/.config}"/fzf/fzf.zsh ]] && source "${XDG_CONFIG_HOME:-$HOME/.config}"/fzf/fzf.zsh
+# Written by fzf's own installer. Adds fzf to PATH, and Ctrl-R, Ctrl-T and Alt-C.
+[[ -f ~/.fzf.zsh ]] && source ~/.fzf.zsh
 
 # }}}
 
