@@ -4,6 +4,7 @@ tap "domt4/autoupdate", trusted: { commands: ["autoupdate"] }
 tap "umputun/apps", trusted: { formulae: ["revdiff"] }
 
 # Command line tools
+brew "agent-browser" # Drives Brave (see .claude/settings.json), so skip `agent-browser install`
 brew "ast-grep"
 brew "bat"
 brew "colima"
