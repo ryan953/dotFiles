@@ -129,6 +129,42 @@ install_repo_metrics () {
   ) || echo "   --- Failed to install repo-metrics; skipping"
 }
 
+install_fnm_linux () {
+  local version="v1.39.0"
+  local archive
+  case "$(uname -m)" in
+    x86_64) archive="fnm-linux.zip" ;;
+    aarch64) archive="fnm-arm64.zip" ;;
+    *)
+      echo "   --- No fnm release build for $(uname -m) Linux; skipping"
+      return
+    ;;
+  esac
+
+  curl -fL -o "/tmp/$archive" "https://github.com/Schniz/fnm/releases/download/${version}/${archive}"
+  unzip -o "/tmp/$archive" -d ~/bin
+  chmod +x ~/bin/fnm
+  rm "/tmp/$archive"
+}
+
+# Install the latest stable Node, make it the default, and use it in this script.
+install_node () {
+  export PATH="$HOME/bin:$PATH"
+  if ! command -v fnm > /dev/null; then
+    echo "   --- fnm not found; skipping Node"
+    return
+  fi
+
+  eval "$(fnm env --shell bash)"
+
+  # Not `fnm install --latest`, which also picks alpha releases
+  local version
+  version="$(fnm ls-remote | awk '$1 ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ { latest = $1 } END { print latest }')"
+  fnm install "$version"
+  fnm default "$version"
+  fnm use "$version"
+}
+
 file_exists_indicator () {
   file="${1:-}"
 
@@ -245,12 +281,15 @@ init () {
         git \
         htop \
         jq \
+        libatomic1 \
         ripgrep \
         silversearcher-ag \
         unzip \
         vim
 
       mkdir -p ~/bin
+
+      install_fnm_linux
 
       if dpkg --compare-versions "$(lsb_release -sr)" 'le' '18.04' ; then
         filename=tmux-3.0a-x86_64.AppImage
@@ -286,6 +325,9 @@ init () {
       fi
     ;;
   esac
+
+  echo "###### Installing Node"
+  install_node
 
   echo "###### Linking templates/ to $HOME"
   for source in $(find $(pwd)/templates -type f | sort -nr); do
