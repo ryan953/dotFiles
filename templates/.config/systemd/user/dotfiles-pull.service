@@ -1,0 +1,11 @@
+# Started by dotfiles-pull.timer. The macOS equivalent is
+# generators/Library/LaunchAgents/com.ryan953.dotfiles.pull.plist.
+#
+# Run now: systemctl --user start dotfiles-pull
+# Log:     journalctl --user -u dotfiles-pull
+[Unit]
+Description=Pull ~/.dotFiles
+
+[Service]
+Type=oneshot
+ExecStart=%h/bin/dotfiles-pull
