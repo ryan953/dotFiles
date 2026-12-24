@@ -383,8 +383,6 @@ init () {
         sudo chsh -s "$zsh_path" "$USER"
       fi
 
-      npm install -g @playwright/cli@latest
-
       npx @sentry/dotagents --user install
 
       curl -fsSL https://claude.ai/install.sh | bash
