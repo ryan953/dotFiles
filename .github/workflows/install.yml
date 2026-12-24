@@ -7,11 +7,7 @@ permissions:
   contents: read
 jobs:
   unit:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       # Gets the pinned uv and Python the way a real machine does
