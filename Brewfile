@@ -29,6 +29,7 @@ brew "docker-compose"
 brew "docker-credential-helper"
 brew "eza"
 brew "fd"
+brew "fnm" # Node versions. Homebrew also has its own node, as a dependency
 brew "fx" # JSON viewer
 brew "git"
 brew "git-delta"
@@ -43,7 +44,6 @@ brew "the_silver_searcher"
 brew "tmux"
 brew "umputun/apps/revdiff"
 brew "vim"
-brew "zx"
 
 # Keep homebrew up to date
 brew "terminal-notifier"
