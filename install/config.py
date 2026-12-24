@@ -17,8 +17,6 @@ ONLY = {
         "bin/alacritty-hints",
         "bin/check-brew-drift.sh",
         "bin/gs",
-        "bin/repo-metrics-sentry-commits",
-        "bin/repo-metrics-sentry-prs",
     ],
     "linux": [".config/systemd/", "bin/inotify-consumers"],
 }
@@ -66,8 +64,6 @@ LINUX_BINARIES = [
 # Node versions. On macOS it comes from the Brewfile.
 FNM = github("Schniz/fnm", "v1.39.0")
 FNM_ARCHIVE = "fnm-arm64.zip" if ARM else "fnm-linux.zip"
-
-REPO_METRICS = Binary("repo-metrics", github("ryan953/repo-metrics", "v0.2.0"), "repo-metrics-{tag}-aarch64-apple-darwin")
 
 ALACRITTY = github("alacritty/alacritty", "v0.16.1")
 
@@ -125,12 +121,15 @@ REMOVED_LINKS = [
     "bin/alacritty-hint-open",
     "bin/alacritty-hints-dex-refresh",
     "bin/brave",
+    "bin/repo-metrics-sentry-commits",
+    "bin/repo-metrics-sentry-prs",
     "bin/task",
 ]
 
 # Files and folders that nothing here uses any more. Reported when they exist.
 REMOVED = [
     ".agents/replaced-skills",  # copies the skills task moved aside
+    ".agentsview",
     ".antigen",
     ".config/alacritty/alacritty.yml",
     ".config/alacritty/hints-dex.toml",
@@ -140,6 +139,9 @@ REMOVED = [
     ".nvm",  # fnm replaced nvm and Volta
     ".volta",
     "Library/LaunchAgents/com.ryan953.alacritty-hints-dex.plist",
+    "Library/LaunchAgents/com.ryan953.repo-metrics.sentry-commits.plist",
+    "Library/LaunchAgents/com.ryan953.repo-metrics.sentry-prs.plist",
     "bin/exa",  # eza replaced it
     "bin/exa-linux-x86_64",
+    "bin/repo-metrics",
 ]
