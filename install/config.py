@@ -84,7 +84,6 @@ SKILLS = [
             "skills/skill-writer",
         ],
     ),
-    (git("vercel-labs/agent-browser", "main", "4afc37cda839e2b6c6811c8967cfea98e8193492"), ["skills/agent-browser"]),
     (git("umputun/revdiff", "master", "fd113ae02ef0e448330696ff117be56f2a1065b8"), ["plugins/codex/skills/revdiff"]),
 ]
 
@@ -129,6 +128,7 @@ REMOVED_LINKS = [
 # Files and folders that nothing here uses any more. Reported when they exist.
 REMOVED = [
     ".agents/replaced-skills",  # copies the skills task moved aside
+    ".agents/sources/vercel-labs",  # the agent-browser skill
     ".agentsview",
     ".antigen",
     ".config/alacritty/alacritty.yml",
