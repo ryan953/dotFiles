@@ -1,21 +1,5 @@
-# My own taps: trusted wholesale, and everything published in them is installed.
-# Adding a personal tap is one line here; adding a formula or cask to a tap that
-# is already listed needs no change at all.
-personal_taps = %w[
-  ryan953/tap
-]
-
-personal_taps.each do |tap_name|
-  tap tap_name, trusted: true
-
-  personal_tap = ::Tap.fetch(tap_name)
-  personal_tap.install unless personal_tap.installed?
-  personal_tap.formula_names.sort.each { |formula| brew formula }
-  personal_tap.cask_tokens.sort.each { |token| cask token, greedy: true }
-end
-
-# Other people's taps. Trust is granted per item, never to the whole tap, so a
-# formula added to one of these later stays untrusted until I say otherwise.
+# Trust is granted per item, never to the whole tap, so a formula added to one of
+# these later stays untrusted until I say otherwise.
 tap "domt4/autoupdate", trusted: { commands: ["autoupdate"] }
 tap "umputun/apps", trusted: { formulae: ["revdiff"] }
 
@@ -66,12 +50,11 @@ cask "cursor", greedy: true
 cask "cyberduck", greedy: true
 cask "firefox", greedy: true
 cask "gcloud-cli", greedy: true
-cask "maestral", greedy: true
 cask "obsidian", greedy: true
 cask "shottr", greedy: true
 cask "slack", greedy: true
 cask "sonos", greedy: true
 cask "spotify", greedy: true
-cask "tunnelblick", greedy: true
+cask "tailscale-app", greedy: true
 cask "vlc", greedy: true
 cask "zoom", greedy: true

@@ -21,7 +21,6 @@ STEPS = [
         packages.docker_compose,
         packages.alacritty,
         packages.gh_extensions,
-        packages.repo_metrics,
     ]),
     # After packages: the Linear hints need jq and the linear CLI.
     step("generate", "Write the configs that generators/ print", [dotfiles.generate_configs]),

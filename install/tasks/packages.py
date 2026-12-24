@@ -166,13 +166,6 @@ def gh_extensions():
         run(t"gh extension install {extension.repo} --pin {extension.ref}")
 
 
-@task("repo-metrics", on="darwin")
-def repo_metrics():
-    if not ARM:
-        raise Skip("no release build for Intel")
-    ensure_binary(config.REPO_METRICS, HOME / "bin")
-
-
 # Both
 
 
