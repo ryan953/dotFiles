@@ -132,6 +132,7 @@ REMOVED_LINKS = [
 # Files and folders that nothing here uses any more. Reported when they exist.
 REMOVED = [
     ".agents/replaced-skills",  # copies the skills task moved aside
+    ".agentsview",
     ".antigen",
     ".config/alacritty/alacritty.yml",
     ".config/alacritty/hints-dex.toml",

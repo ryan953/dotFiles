@@ -55,7 +55,6 @@ brew "terminal-notifier"
 cask "font-meslo-lg-nerd-font", greedy: true
 
 # UI Programs
-cask "agentsview", greedy: true
 cask "anki", greedy: true
 cask "brave-browser", greedy: true
 cask "brave-browser@beta", greedy: true
