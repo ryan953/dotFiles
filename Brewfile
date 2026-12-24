@@ -63,7 +63,6 @@ cask "bitwarden", greedy: true
 brew "bitwarden-cli"
 cask "boop", greedy: true
 cask "chromedriver", greedy: true
-cask "cursor", greedy: true
 cask "cyberduck", greedy: true
 cask "firefox", greedy: true
 cask "gcloud-cli", greedy: true
