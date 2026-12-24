@@ -44,7 +44,7 @@ $ sudo loginctl enable-linger "$USER"    # run while logged out too
 ```
 
 
-# zx installer (trial)
+# Python installer (trial)
 
 Runs alongside `bootstrap.sh` and `install-zsh.sh`, which are unchanged.
 
@@ -54,19 +54,25 @@ $ ./install.sh link plugins    # some steps
 $ ./install.sh --help
 ```
 
-`install.sh` only fetches git, nvm, Node and zx. The rest is in `install/`:
+`install.sh` only fetches git, uv and Python. The rest is in `install/`, and uses
+nothing outside the standard library:
 
-- `config.mjs`: what to install, and which dotfiles belong to one OS
-- `steps.mjs`: the steps, and the order of their tasks
-- `tasks/`: each task, with a `darwin` and/or `linux` flavor
+- `config.py`: what to install, and which dotfiles belong to one OS
+- `steps.py`: the steps, and the order of their tasks
+- `tasks/`: each task, for macOS, Linux or both
 - `lib/`: linking, generating, cloning, downloading, running tasks
+
+Commands are t-strings: ``run(t"git clone {url} {dest}")`` is run by bash, with each
+value quoted.
 
 Test it in a clean container with `install/test/linux.sh [image]`.
 
-Versions are pinned in `install/config.mjs`, `install/package.json` (zx) and
-`install.sh` (nvm). Renovate opens pull requests for them, and the `install`
+Versions are pinned in `install/config.py`, `install/.python-version` and
+`install.sh` (uv). Renovate opens pull requests for them, and the `install`
 workflow runs the Linux install on each one. Homebrew, apt, vim plugins and
-Claude Code are not pinned. The installer itself runs on the latest Node, which
-it gets from nvm without changing your default.
+Claude Code are not pinned.
+
+uv lands in `~/.local/bin`, so it's there for other projects too. The installer
+runs on uv's own Python and leaves the machine's `python3` alone.
 
 The `schedule` step turns on [auto-pull](#auto-pull), on Linux too.

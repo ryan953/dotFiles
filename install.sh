@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
-# Bootstrap: gets git, nvm, Node and zx in place, then hands over to install/main.mjs.
+# Bootstrap: gets git, uv and Python in place, then hands over to install/main.py.
 #
 #   ./install.sh [step...] [options]      see ./install.sh --help
 #
 # On a new machine:
 #   bash -c "$(curl -fsSL https://raw.githubusercontent.com/ryan953/dotFiles/main/install.sh)"
 #
-# Keep this file small. Anything that can wait until Node is running belongs in
-# install/. It needs no Homebrew, and sudo only when git, curl or
-# a library that Node links to are missing.
+# Keep this file small. Anything that can wait until Python is running belongs in
+# install/. It needs no Homebrew, and sudo only when git or curl is missing.
 set -euo pipefail
 
-# renovate: datasource=github-releases depName=nvm-sh/nvm
-NVM_VERSION="v0.42.0"
-export NVM_DIR="$HOME/.nvm" # where .zshrc and zsh-nvm look for it
+# renovate: datasource=github-releases depName=astral-sh/uv
+UV_VERSION="0.14.0"
+UV="$HOME/.local/bin/uv"
 
 CLONE_DIR="$HOME/.dotFiles"
 REPO_URL="https://github.com/ryan953/dotFiles.git" # https: no ssh keys yet
@@ -59,7 +58,7 @@ ensure_base_tools () {
 find_checkout () {
   local here
   here="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
-  if [ -f "$here/install/main.mjs" ]; then
+  if [ -f "$here/install/main.py" ]; then
     echo "$here"
     return
   fi
@@ -74,72 +73,35 @@ find_checkout () {
   echo "$CLONE_DIR"
 }
 
-# Puts nvm at NVM_VERSION. This is the "git install" from nvm's README, so
-# zsh-nvm takes it as its own, and it copes with a ~/.nvm that already has Nodes.
-ensure_nvm () {
-  if [ -f "$NVM_DIR/nvm.sh" ] \
-    && [ "$(git -C "$NVM_DIR" describe --tags --exact-match 2> /dev/null)" = "$NVM_VERSION" ]; then
-    return
-  fi
-  say "Installing nvm $NVM_VERSION"
-  git init --quiet "$NVM_DIR"
-  git -C "$NVM_DIR" remote add origin https://github.com/nvm-sh/nvm.git 2> /dev/null || true
-  git -C "$NVM_DIR" fetch --quiet --depth 1 origin "refs/tags/$NVM_VERSION:refs/tags/$NVM_VERSION"
-  git -C "$NVM_DIR" -c advice.detachedHead=false checkout --quiet "$NVM_VERSION"
+# Puts uv at UV_VERSION. "Unmanaged" means it leaves shell profiles alone, and
+# that `uv self update` is off, so the pin here decides the version.
+ensure_uv () {
+  if [ "$("$UV" --version 2> /dev/null | cut -d' ' -f2)" = "$UV_VERSION" ]; then return; fi
+  say "Installing uv $UV_VERSION"
+  curl -fsSL "https://astral.sh/uv/$UV_VERSION/install.sh" \
+    | UV_UNMANAGED_INSTALL="$(dirname "$UV")" sh >&2
 }
 
-# Prints the path of the latest Node, installing it with nvm when it's new.
-# Only the installer uses it: nvm's default is left as it was, even when unset.
-ensure_node () {
-  local version node
-  # One small request, so nvm (slow to load) is only needed for a new version
-  version="$(curl -fsSL --max-time 10 https://nodejs.org/dist/latest/SHASUMS256.txt \
-    | sed -n 's/.* node-\(v[0-9.]*\)\.tar\.gz$/\1/p')" || version=""
-  if [ -z "$version" ]; then
-    version="$(ls "$NVM_DIR/versions/node" 2> /dev/null | sort -V | tail -n 1)" || true
-    [ -n "$version" ] || die "Could not look up the latest Node, and none is installed"
-    say "Could not look up the latest Node, using $version"
+# Prints the path of the Python that install/.python-version asks for. Always
+# uv's own build, whatever the OS or an active virtualenv has.
+ensure_python () { # <checkout>
+  local version
+  version="$(cat "$1/install/.python-version")"
+  if ! "$UV" python find --managed-python --system "$version" 2> /dev/null; then
+    say "Installing Python $version"
+    # --no-bin: python3 keeps meaning what it did on this machine
+    "$UV" python install --managed-python --no-bin "$version" >&2
+    "$UV" python find --managed-python --system "$version"
   fi
-  node="$NVM_DIR/versions/node/$version/bin/node"
-
-  if [ ! -x "$node" ]; then
-    # Node links to libatomic since 25, and bare servers don't have it
-    if [ "$(uname)" = "Linux" ] && ! /sbin/ldconfig -p | grep -q 'libatomic\.so\.1'; then
-      apt_install libatomic1
-    fi
-    # nvm.sh isn't written for `set -eu`, and its exit code also covers things
-    # that don't matter here, so check for the result instead
-    (
-      set +eu
-      [ -e "$NVM_DIR/alias/default" ] && had_default=1 || had_default=""
-      . "$NVM_DIR/nvm.sh" --no-use
-      nvm install "$version"
-      # nvm makes the first Node it installs the default
-      [ -n "$had_default" ] || rm -f "$NVM_DIR/alias/default"
-    ) >&2 || true
-  fi
-  "$node" --version > /dev/null || die "nvm could not install Node $version"
-  echo "$node"
-}
-
-# Installs what install/package-lock.json pins (zx), when that changed.
-ensure_modules () { # <checkout> <node>
-  local dir="$1/install"
-  if cmp -s "$dir/package-lock.json" "$dir/node_modules/.installed-lock.json"; then return; fi
-  say "Installing zx"
-  # npm is a script that looks up node on the PATH
-  PATH="$(dirname "$2"):$PATH" npm ci --prefix "$dir" --ignore-scripts --no-audit --no-fund >&2
-  cp "$dir/package-lock.json" "$dir/node_modules/.installed-lock.json"
 }
 
 main () {
-  local checkout node
+  local checkout python
   ensure_base_tools
   checkout="$(find_checkout)"
-  ensure_nvm
-  node="$(ensure_node)"
-  ensure_modules "$checkout" "$node"
-  exec "$node" "$checkout/install/main.mjs" "$@"
+  ensure_uv
+  python="$(ensure_python "$checkout")"
+  exec "$python" "$checkout/install/main.py" "$@"
 }
 
 main "$@"

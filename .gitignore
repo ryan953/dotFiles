@@ -1,4 +1,4 @@
 *.local.json
 *.env.local
 .claude/worktrees/
-install/node_modules/
+__pycache__/

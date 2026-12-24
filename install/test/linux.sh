@@ -3,7 +3,7 @@
 #   install/test/linux.sh [image]       e.g. debian:12, ubuntu:22.04
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-tar -c --exclude=.git --exclude=node_modules . | docker run --rm -i "${1:-ubuntu:latest}" bash -c '
+tar -c --exclude=.git --exclude=__pycache__ . | docker run --rm -i "${1:-ubuntu:latest}" bash -c '
 set -euo pipefail
 apt-get update -qq && apt-get install -y -qq sudo > /dev/null 2>&1
 useradd -m -s /bin/bash me && echo "me ALL=(root) NOPASSWD:ALL" > /etc/sudoers.d/me
@@ -20,11 +20,11 @@ echo "edited" > ~/.tmux.conf
 ~/.dotFiles/install.sh link --force ~/.tmux.conf
 ~/.dotFiles/install.sh link --check || fail "--check after --force"
 
-node="$(echo ~/.nvm/versions/node/*/bin/node)"
-[ ! -e ~/.nvm/alias/default ] || fail "changed the default Node"
-"$node" --test ~/.dotFiles/install/test/lib.test.mjs || fail "unit tests"
+python="$(~/.local/bin/uv python find --managed-python --system "$(cat ~/.dotFiles/install/.python-version)")" || fail "no managed Python"
+[ -z "$(ls ~/.local/bin/python* 2> /dev/null)" ] || fail "changed the default Python"
+"$python" ~/.dotFiles/install/test/test_lib.py || fail "unit tests"
 
-[ "$(git -C ~/.fzf describe --tags --exact-match)" = "$(sed -n "s/.*junegunn.fzf., .\(v[0-9.]*\).*/\1/p" ~/.dotFiles/install/config.mjs)" ] || fail "fzf is not at its pin"
+[ "$(git -C ~/.fzf describe --tags --exact-match)" = "$(sed -n "s/.*junegunn.fzf., .\(v[0-9.]*\).*/\1/p" ~/.dotFiles/install/config.py)" ] || fail "fzf is not at its pin"
 for repo in ~/.fzf ~/.tmux/tmux-*; do git -C "$repo" pull -q --ff-only || fail "$repo cannot be pulled"; done
 
 echo "=================== second run"
