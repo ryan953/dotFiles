@@ -20,6 +20,7 @@ tap "domt4/autoupdate", trusted: { commands: ["autoupdate"] }
 tap "umputun/apps", trusted: { formulae: ["revdiff"] }
 
 # Dependencies from install-zsh.sh
+brew "agent-browser"
 brew "ast-grep"
 brew "bat"
 brew "colima"
@@ -29,6 +30,7 @@ brew "docker-compose"
 brew "docker-credential-helper"
 brew "eza"
 brew "fd"
+brew "fnm" # Node versions. Homebrew also has its own node, as a dependency
 brew "fx" # JSON viewer
 brew "git"
 brew "git-delta"

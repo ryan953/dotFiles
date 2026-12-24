@@ -10,6 +10,13 @@ if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]
   source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
 fi
 
+# A shell started inside a direnv project (a tmux pane, `zsh`) inherits its PATH,
+# and direnv then sees nothing to load. The PATH changes below would put other
+# tools ahead of the project's, so unload it here and let the hook load it again.
+if [[ -n "$DIRENV_DIR" ]] && command -v direnv > /dev/null; then
+  eval "$(cd / && command direnv export zsh 2> /dev/null)"
+fi
+
 # See the path with:
 echo_path () {
   echo $PATH  | tr ':' '\n'
@@ -19,14 +26,6 @@ export PATH=$HOME/bin:$HOME/.local/bin:$HOME/go/bin:$PATH
 if command -v brew > /dev/null; then
   alias ctags="$(brew --prefix)/bin/ctags"
 fi
-
-# NVM env vars must be set before zsh-nvm plugin is loaded
-# https://github.com/lukechilds/zsh-nvm
-export NVM_AUTO_LOAD=true
-export NVM_AUTO_USE=true
-export NVM_COMPLETION=true
-export NVM_LAZY_LOAD=true
-export NVM_DIR="$HOME/.nvm"
 
 export EDITOR=$(command -v vim)
 export VISUAL=$(command -v vim)
@@ -125,15 +124,6 @@ fi
 
 # }}}
 
-### Volta {{{
-
-if [ -d "$HOME/.volta" ]; then
-  export VOLTA_HOME="$HOME/.volta"
-  export PATH="$VOLTA_HOME/bin:$PATH"
-fi
-
-# }}}
-
 ### Homebrew on x86 or ARM {{{
 
 # Must be loaded before zinit to ensure brew completions are in fpath
@@ -161,6 +151,17 @@ esac
 
 # }}}
 
+### fnm (Node versions) {{{
+
+# Must load after Homebrew, so fnm's node comes before Homebrew's in PATH, and
+# before the direnv hook, so a project's own node comes before both.
+if command -v fnm > /dev/null; then
+  # No input or output here: either would break the p10k instant prompt. If a
+  # project's version isn't installed, the default is used until the next `cd`.
+  eval "$(fnm env --use-on-cd --version-file-strategy=recursive --shell zsh < /dev/null 2> /dev/null)"
+fi
+
+# }}}
 
 ### Direnv {{{
 
@@ -239,7 +240,6 @@ zinit wait lucid for \
 # Other plugins (turbo mode)
 zinit wait lucid for \
   changyuheng/fz \
-  lukechilds/zsh-nvm \
   lukechilds/zsh-better-npm-completion
 
 # Completions - load in turbo mode and replay
