@@ -29,6 +29,7 @@ brew "docker-compose"
 brew "docker-credential-helper"
 brew "eza"
 brew "fd"
+brew "fnm" # Node versions. Homebrew also has its own node, as a dependency
 brew "fx" # JSON viewer
 brew "git"
 brew "git-delta"
