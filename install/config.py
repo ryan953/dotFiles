@@ -95,3 +95,51 @@ SKILLS = [
 
 # The marketplace has no versions to pin.
 CLAUDE_PLUGINS = ["code-review", "playground", "pr-review-toolkit", "skill-creator", "typescript-lsp"]
+
+# What older versions of this repo left in ~. The cleanup step reports the ones
+# that are still there, and never deletes anything. Add to these when removing
+# something from templates/ or generators/, or when dropping a tool.
+
+# Files that were linked from templates/. Only reported when the link is broken.
+REMOVED_LINKS = [
+    ".agents/agents.lock",
+    ".agents/agents.toml",
+    ".agents/skills/browser-test/SKILL.md",
+    ".agents/skills/pr-explain/SKILL.md",
+    ".alacritty.darwin.yml",
+    ".alacritty.default.yml",
+    ".alacritty.osx.yml",
+    ".alacritty.yml",
+    ".antigen.zsh",
+    ".antigenrc",
+    ".claude/RTK.md",
+    ".claude/agents/.gitkeep",
+    ".claude/cmd-or-prompt.sh",
+    ".claude/notify.sh",
+    ".claude/openrouter-key.sh",
+    ".claude/settings.template.json",
+    ".claude/skills/.gitkeep",
+    ".config/alacritty/alacritty.default.yml",
+    ".config/alacritty/main.yml",
+    ".config/dex/dex.toml",
+    ".tmux/version_2.3_up.conf",
+    "bin/alacritty-hint-open",
+    "bin/alacritty-hints-dex-refresh",
+    "bin/brave",
+    "bin/task",
+]
+
+# Files and folders that nothing here uses any more. Reported when they exist.
+REMOVED = [
+    ".agents/replaced-skills",  # copies the skills task moved aside
+    ".antigen",
+    ".config/alacritty/alacritty.yml",
+    ".config/alacritty/hints-dex.toml",
+    ".config/alacritty/hints.toml",
+    ".local/share/zinit/plugins/lukechilds---zsh-nvm",
+    ".nvm",  # fnm replaced nvm and Volta
+    ".volta",
+    "Library/LaunchAgents/com.ryan953.alacritty-hints-dex.plist",
+    "bin/exa",  # eza replaced it
+    "bin/exa-linux-x86_64",
+]

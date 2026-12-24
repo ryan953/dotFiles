@@ -12,8 +12,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "install"))
 
+import config
+from lib.cleanup import find_leftovers, removal_command
 from lib.fetch import ensure_repo
-from lib.files import for_platform
+from lib.files import for_platform, list_files
 from lib.generate import generate
 from lib.link import adopt, force_link, inspect, link
 from lib.shell import ask, output, run
@@ -182,6 +184,36 @@ class SkillsTest(TempDirTest):
         (self.folder / "dangling").symlink_to("../nowhere")
         prune_skills({"commit": self.wanted["commit"]}, self.folder, self.sources)
         self.assertEqual(sorted(os.listdir(self.folder)), ["commit", "mine", "other"])
+
+
+class CleanupTest(TempDirTest):
+    def test_reports_broken_links_and_leftovers_but_not_your_own_files(self):
+        (self.dir / "bin").mkdir()
+        (self.dir / "bin/broken").symlink_to("/nowhere")
+        (self.dir / "bin/works").symlink_to("/usr")
+        (self.dir / "bin/mine").write_text("a file of my own")
+        (self.dir / ".volta").mkdir()
+        agent = "Library/LaunchAgents/com.example.old.plist"
+        (self.dir / agent).parent.mkdir(parents=True)
+        (self.dir / agent).touch()
+
+        links = ["bin/broken", "bin/works", "bin/mine", "bin/gone"]
+        found = find_leftovers(self.dir, links, [".volta", ".nvm", agent])
+        self.assertEqual(found, [".volta", agent, "bin/broken"])
+        self.assertEqual(
+            [removal_command(self.dir, path) for path in found],
+            [
+                "rm -rf ~/.volta",
+                f"launchctl bootout gui/$UID/com.example.old; rm ~/{agent}",
+                "rm ~/bin/broken",
+            ],
+        )
+
+    def test_the_lists_need_no_quoting_and_name_nothing_we_install(self):
+        paths = config.REMOVED_LINKS + config.REMOVED
+        self.assertEqual([p for p in paths if not re.fullmatch(r"[\w./-]+", p) or p.startswith("/")], [])
+        installed = list_files(ROOT / "templates") + list_files(ROOT / "generators")
+        self.assertEqual([p for p in paths if any(f == p or f.startswith(f"{p}/") for f in installed)], [])
 
 
 class TaskTest(unittest.TestCase):

@@ -4,7 +4,7 @@ import sys
 from lib import log
 from lib.files import exists
 from lib.platform import HOME, extend_path
-from lib.task import attention, describe, run_steps, select
+from lib.task import attention, closing, describe, run_steps, select
 from steps import STEPS
 from tasks.dotfiles import adopt_link, check_links, diff_link, force_link_to
 
@@ -61,6 +61,8 @@ def summarize(results) -> None:
         print("\nNeeds a decision from you:")
         for text in attention:
             print(f" {log.yellow('!')} {text}")
+    for text in closing:
+        print(f"\n{text}")
     print("\nExtend this setup by editing:")
     for name in (".zprofile", ".gitconfig.local", ".ssh/config.local"):
         print(f" {log.green('✔') if exists(HOME / name) else log.red('✘')} ~/{name}")

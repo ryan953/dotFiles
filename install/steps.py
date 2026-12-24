@@ -1,7 +1,7 @@
 # The whole install, in order. Link comes first because it needs no network,
 # no sudo and no packages, so nothing later can keep the configs from landing.
 from lib.task import step
-from tasks import agents, dotfiles, macos, packages, plugins, schedule
+from tasks import agents, cleanup, dotfiles, macos, packages, plugins, schedule
 
 STEPS = [
     step("link", "Symlink templates/ into ~", [dotfiles.link_templates]),
@@ -32,6 +32,7 @@ STEPS = [
         agents.claude,
         agents.claude_plugins,
     ]),
+    step("cleanup", "List what older versions left behind, without deleting it", [cleanup.leftovers]),
     # Last: it can start pulling right away, which shouldn't happen mid-install.
     step("schedule", "Pull this repo every hour", [schedule.launchd, schedule.systemd]),
 ]

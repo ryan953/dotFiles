@@ -35,6 +35,9 @@ class Result:
 # Things only a person can settle, for the closing summary. Tasks append to it.
 attention: list[str] = []
 
+# Longer notes to print after the summary. Tasks append to it.
+closing: list[str] = []
+
 
 def task(name: str, on: str | None = None, needs: tuple[str, ...] | list[str] = ()):
     """One thing to install or set up.
