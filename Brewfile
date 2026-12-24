@@ -44,7 +44,6 @@ brew "the_silver_searcher"
 brew "tmux"
 brew "umputun/apps/revdiff"
 brew "vim"
-brew "zsh"
 
 # Keep homebrew up to date
 brew "terminal-notifier"

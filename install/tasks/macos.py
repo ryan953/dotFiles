@@ -1,21 +1,15 @@
-import shutil
 from getpass import getuser
-from pathlib import Path
 
 from lib.platform import HOME, ROOT
 from lib.shell import ask, run
 from lib.task import Skip, task
 
 
-@task("default-shell", on="darwin", needs=["brew-bundle"])
+@task("default-shell", on="darwin")
 def default_shell():
-    zsh = shutil.which("zsh")
-    if not zsh:
-        raise RuntimeError("zsh is not installed")
+    zsh = "/bin/zsh"  # macOS's own, which can't be uninstalled from under a login shell
     if ask(t"dscl . -read {HOME} UserShell").stdout.replace("UserShell:", "").strip() == zsh:
         raise Skip(f"already {zsh}")
-    if zsh not in Path("/etc/shells").read_text().splitlines():
-        run(t"echo {zsh} | sudo tee -a /etc/shells > /dev/null")
     # chsh asks for the password itself; through sudo it can use Touch ID
     run(t"sudo chsh -s {zsh} {getuser()}")
 
