@@ -12,7 +12,6 @@ ONLY = {
         ".config/ghostty/",
         ".config/revdiff/",
         ".claude/plugins/data/revdiff-revdiff/",
-        ".cursor/",
         ".ssh/config.darwin",
         "Library/",
         "bin/alacritty-hints",
@@ -74,7 +73,7 @@ ALACRITTY = github("alacritty/alacritty", "v0.16.1")
 
 GH_EXTENSIONS = [github("seachicken/gh-poi", "v0.18.8"), github("github/gh-stack", "v0.3.0")]
 
-# Skills for Claude Code, Cursor, Codex and OpenCode: a repo, and the folders in it
+# Skills for Claude Code, Codex and OpenCode: a repo, and the folders in it
 # to link. Other people's are pinned, because agents act on what they say.
 SKILLS = [
     (Repo("ryan953/skills"), ["skills/*"]),  # not pinned: follows main
@@ -136,6 +135,7 @@ REMOVED = [
     ".config/alacritty/alacritty.yml",
     ".config/alacritty/hints-dex.toml",
     ".config/alacritty/hints.toml",
+    ".cursor",  # held the links to hooks.json and mcp.json
     ".local/share/zinit/plugins/lukechilds---zsh-nvm",
     ".nvm",  # fnm replaced nvm and Volta
     ".volta",
