@@ -1,8 +1,8 @@
 # What gets installed. How is in lib/ and tasks/. Homebrew packages stay in ../Brewfile.
 #
-# Renovate updates every version written as a github(), npm() or git() call with
+# Renovate updates every version written as a github() or git() call with
 # literal strings on one line. ../renovate.json has the patterns.
-from lib.pins import Binary, git, github, npm
+from lib.pins import Binary, Repo, git, github
 from lib.platform import ARM
 
 # Files in templates/ and generators/ that belong to one OS. The rest go everywhere.
@@ -69,7 +69,24 @@ ALACRITTY = github("alacritty/alacritty", "v0.16.1")
 
 GH_EXTENSIONS = [github("seachicken/gh-poi", "v0.18.8"), github("github/gh-stack", "v0.3.0")]
 
-DOTAGENTS = npm("@sentry/dotagents", "3.5.0")
+# Skills for Claude Code, Cursor, Codex and OpenCode: a repo, and the folders in it
+# to link. Other people's are pinned, because agents act on what they say.
+SKILLS = [
+    (Repo("ryan953/skills"), ["skills/*"]),  # not pinned: follows main
+    (
+        git("getsentry/skills", "main", "6bc9c0e69772c3511c424a063e78f396566927dd"),
+        [
+            "skills/agents-md",
+            "skills/commit",
+            "skills/iterate-pr",
+            "skills/pr-writer",
+            "skills/prompt-optimizer",
+            "skills/skill-writer",
+        ],
+    ),
+    (git("vercel-labs/agent-browser", "main", "4afc37cda839e2b6c6811c8967cfea98e8193492"), ["skills/agent-browser"]),
+    (git("umputun/revdiff", "master", "fd113ae02ef0e448330696ff117be56f2a1065b8"), ["plugins/codex/skills/revdiff"]),
+]
 
 # The marketplace has no versions to pin.
 CLAUDE_PLUGINS = ["code-review", "playground", "pr-review-toolkit", "skill-creator", "typescript-lsp"]

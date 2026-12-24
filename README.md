@@ -46,7 +46,7 @@ $ sudo loginctl enable-linger "$USER"    # run while logged out too
 
 # Python installer (trial)
 
-Runs alongside `bootstrap.sh` and `install-zsh.sh`, which are unchanged.
+Runs alongside `bootstrap.sh` and `install-zsh.sh`.
 
 ```bash
 $ ./install.sh                 # everything

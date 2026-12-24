@@ -34,11 +34,6 @@ def git(repo: str, branch: str, commit: str) -> Repo:
     return Repo(repo, commit)
 
 
-def npm(name: str, version: str) -> str:
-    """An npm package, as the spec npm and npx take."""
-    return f"{name}@{version}"
-
-
 @dataclass(frozen=True)
 class Binary:
     """An executable in a release's .tar.gz. {tag} in the archive name comes from the pin."""

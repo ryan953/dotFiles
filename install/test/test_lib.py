@@ -17,6 +17,7 @@ from lib.files import for_platform
 from lib.generate import generate
 from lib.link import adopt, force_link, inspect, link
 from lib.shell import ask, output, run
+from lib.skills import link_skills, prune_skills
 from lib.task import Skip, run_steps, select, step, task
 
 
@@ -146,6 +147,43 @@ class LinkTest(TempDirTest):
         self.assertEqual(generate(self.source, self.dest, written).read_text(), "mine")
 
 
+class SkillsTest(TempDirTest):
+    def setUp(self):
+        super().setUp()
+        self.sources = self.dir / "sources"
+        self.folder = self.dir / "home/skills"
+        self.aside = self.dir / "aside"
+        self.wanted = {name: self.sources / name for name in ("commit", "diff")}
+        for source in self.wanted.values():
+            source.mkdir(parents=True)
+            (source / "SKILL.md").write_text("repo")
+
+    def link(self):
+        link_skills(self.wanted, self.folder, self.aside)
+
+    def test_moves_old_copies_aside_and_leaves_other_links(self):
+        for _ in range(2):  # the second time, `aside` already has one
+            shutil.rmtree(self.folder, ignore_errors=True)
+            (self.folder / "commit").mkdir(parents=True)
+            (self.folder / "commit/SKILL.md").write_text("old copy")
+            (self.folder / "diff").symlink_to("/usr")
+            self.link()
+            self.link()
+            self.assertEqual(sorted(os.listdir(self.folder)), ["commit", "diff"])
+            self.assertEqual((self.folder / "commit/SKILL.md").read_text(), "repo")
+            self.assertEqual((self.folder / "diff").readlink(), Path("/usr"))
+        self.assertEqual([f.read_text() for f in self.aside.glob("*/SKILL.md")], ["old copy"] * 2)
+
+    def test_prunes_only_its_own_links(self):
+        self.link()
+        (self.folder / "mine").mkdir()
+        (self.folder / "other").symlink_to("/usr")
+        (self.folder / "gone").symlink_to(self.sources / "gone")
+        (self.folder / "dangling").symlink_to("../nowhere")
+        prune_skills({"commit": self.wanted["commit"]}, self.folder, self.sources)
+        self.assertEqual(sorted(os.listdir(self.folder)), ["commit", "mine", "other"])
+
+
 class TaskTest(unittest.TestCase):
     def test_a_failure_blocks_what_needs_it_and_nothing_else(self):
         ran = []
@@ -192,7 +230,7 @@ class ConfigTest(unittest.TestCase):
             return sum(len(re.findall(p.replace("(?<", "(?P<"), text)) for p in patterns)
 
         patterns = [p for m in managers if "config" in m["managerFilePatterns"][0] for p in m["matchStrings"]]
-        self.assertEqual(count(code, patterns), count(code, [r"\b(?:github|git|npm)\("]))
+        self.assertEqual(count(code, patterns), count(code, [r"\b(?:github|git)\("]))
         self.assertEqual(count((ROOT / "install.sh").read_text(), managers[-1]["matchStrings"]), 1)
 
 

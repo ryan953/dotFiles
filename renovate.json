@@ -10,13 +10,6 @@
       "datasourceTemplate": "github-releases"
     },
     {
-      "description": "npm(\"package\", \"version\") in the installer config",
-      "customType": "regex",
-      "managerFilePatterns": ["/^install/config\\.py$/"],
-      "matchStrings": ["\\bnpm\\(\"(?<depName>[^\"]+)\", \"(?<currentValue>[^\"]+)\"\\)"],
-      "datasourceTemplate": "npm"
-    },
-    {
       "description": "git(\"owner/repo\", \"branch\", \"commit\") in the installer config, for repos without releases",
       "customType": "regex",
       "managerFilePatterns": ["/^install/config\\.py$/"],
@@ -35,7 +28,7 @@
     {
       "description": "One pull request a month for repos followed by commit",
       "matchDatasources": ["git-refs"],
-      "groupName": "tmux plugins",
+      "groupName": "repos pinned to a commit",
       "schedule": ["* 0-5 1 * *"]
     }
   ]
