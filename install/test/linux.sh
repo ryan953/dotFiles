@@ -36,6 +36,9 @@ find ~ -name "*.bak" | sort | diff /tmp/before - || fail "second run made backup
 export PATH="$HOME/bin:$HOME/.local/bin:$PATH" LANG=en_US.UTF-8
 for tool in bat fd eza delta fnm rg ag jq tmux vim zsh direnv; do $tool --version > /dev/null 2>&1 || $tool -V > /dev/null 2>&1 || $tool version > /dev/null || fail "$tool"; done
 fnm exec --using=default node --version | grep -qx "v[0-9.]*" || fail "no default Node"
+case "$(git version)" in *" 2.34."*) style=diff3 ;; *) style=zdiff3 ;; esac
+[ "$(git config merge.conflictstyle)" = "$style" ] || fail "conflictstyle is not $style"
+git -C ~/.fzf checkout -q -b test && git -C ~/.fzf checkout -q - || fail "git checkout"
 dangling="$(find ~ -path ~/.dotFiles -prune -o -path ~/.vim -prune -o -path "$HOME/.tmux/tmux-*" -prune -o -xtype l -print)"
 [ -z "$dangling" ] || fail "dangling links: $dangling"
 tmux new-session -d && sleep 3
