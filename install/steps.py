@@ -24,8 +24,7 @@ STEPS = [
     step("generate", "Write the configs that generators/ print", [dotfiles.generate_configs]),
     step("plugins", "Install or update fzf, tmux and vim plugins", [plugins.fzf, plugins.tmux, plugins.vim, plugins.z]),
     step("macos", "Default shell and system preferences", [macos.default_shell, macos.system_defaults]),
-    step("agents", "Claude Code, dotagents and Playwright", [
-        agents.playwright,
+    step("agents", "Claude Code and dotagents", [
         agents.dotagents,
         agents.claude,
         agents.claude_plugins,

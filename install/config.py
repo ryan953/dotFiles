@@ -69,7 +69,6 @@ ALACRITTY = github("alacritty/alacritty", "v0.16.1")
 
 GH_EXTENSIONS = [github("seachicken/gh-poi", "v0.18.8"), github("github/gh-stack", "v0.3.0")]
 
-PLAYWRIGHT = npm("@playwright/cli", "0.1.27")
 DOTAGENTS = npm("@sentry/dotagents", "3.5.0")
 
 # The marketplace has no versions to pin.

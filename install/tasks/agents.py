@@ -3,11 +3,6 @@ from lib.shell import run
 from lib.task import task
 
 
-@task("playwright", on="darwin", needs=["brew-bundle"])
-def playwright():
-    run(t"npm install -g {config.PLAYWRIGHT}")
-
-
 @task("dotagents", on="darwin", needs=["brew-bundle"])
 def dotagents():
     run(t"npx --yes {config.DOTAGENTS} --user install")
