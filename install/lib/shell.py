@@ -53,3 +53,8 @@ def sudo() -> list[str]:
     if has("sudo"):
         return ["sudo"]
     raise RuntimeError("needs root, and sudo is not installed")
+
+
+def require(command: str) -> None:
+    if not has(command):
+        raise RuntimeError(f"{command} is not installed")

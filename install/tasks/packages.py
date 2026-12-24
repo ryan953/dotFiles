@@ -1,13 +1,14 @@
 import re
 from pathlib import Path
+from subprocess import CalledProcessError
 from tempfile import TemporaryDirectory
 
 import config
 from lib import log
 from lib.fetch import ensure_binary
 from lib.files import read_if_exists
-from lib.platform import ARM, HOME, ROOT
-from lib.shell import ask, has, output, run, sudo
+from lib.platform import ARM, HOME, ROOT, tilde
+from lib.shell import ask, has, output, require, run, sudo
 from lib.task import Skip, describe, task
 
 # Linux
@@ -100,12 +101,18 @@ def touch_id():
     run(t"sudo chmod 444 {file}")
 
 
+# It carries on after a package fails, and exits 1 at the end. So nothing below
+# needs this task: each one checks for the tool it uses instead.
 @task("brew-bundle", on="darwin", needs=["homebrew"])
 def brew_bundle():
-    run(t"brew bundle --file {ROOT}/Brewfile")
+    try:
+        run(t"brew bundle --file {ROOT}/Brewfile")
+    except CalledProcessError:
+        check = f"brew bundle check --verbose --file {tilde(ROOT)}/Brewfile"
+        raise RuntimeError(f"some packages failed. To list them: {check}") from None
 
 
-@task("brew-autoupdate", on="darwin", needs=["brew-bundle"])
+@task("brew-autoupdate", on="darwin", needs=["homebrew"])
 def brew_autoupdate():
     if "installed and running" in ask(t"brew autoupdate status").stdout.lower():
         raise Skip("already running")
@@ -117,12 +124,14 @@ def brew_drift():
     run(t"{ROOT}/templates/bin/check-brew-drift.sh")
 
 
-@task("docker-compose", on="darwin", needs=["brew-bundle"])
+@task("docker-compose", on="darwin", needs=["homebrew"])
 def docker_compose():
-    prefix = output(t"brew --prefix").strip()
+    plugin = Path(output(t"brew --prefix").strip(), "opt/docker-compose/bin/docker-compose")
+    if not plugin.exists():
+        raise RuntimeError("docker-compose is not installed")
     plugins = HOME / ".docker/cli-plugins"
     plugins.mkdir(parents=True, exist_ok=True)
-    run(t"ln -sfn {prefix}/opt/docker-compose/bin/docker-compose {plugins}/docker-compose")
+    run(t"ln -sfn {plugin} {plugins}/docker-compose")
 
 
 @task("alacritty", on="darwin")
@@ -140,8 +149,9 @@ def alacritty():
             run(t"hdiutil detach -quiet {tmp}/mount")
 
 
-@task("gh-extensions", on="darwin", needs=["brew-bundle"])
+@task("gh-extensions", on="darwin", needs=["homebrew"])
 def gh_extensions():
+    require("gh")
     # name <tab> owner/repo <tab> version
     rows = [line.split("\t") for line in ask(t"gh extension list").stdout.splitlines()]
     installed = {row[1]: row[2] for row in rows if len(row) > 2}
@@ -168,6 +178,7 @@ def repo_metrics():
 
 def install_node():
     """The latest stable Node, as fnm's default."""
+    require("fnm")
     # Not `fnm install --latest`, which also picks alpha releases
     names = [line.split()[0] for line in output(t"fnm ls-remote").splitlines() if line.strip()]
     latest = [name for name in names if re.fullmatch(r"v\d+\.\d+\.\d+", name)][-1]
@@ -175,5 +186,5 @@ def install_node():
     run(t"fnm default {latest}")
 
 
-node_darwin = task("node", on="darwin", needs=["brew-bundle"])(install_node)
+node_darwin = task("node", on="darwin", needs=["homebrew"])(install_node)
 node_linux = task("node", on="linux", needs=["fnm"])(install_node)
