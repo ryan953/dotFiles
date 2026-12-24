@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -e
+
+# Generates ~/Library/LaunchAgents/com.ryan953.dotfiles.pull.plist with the real
+# home directory baked in (launchd does not expand ~ or $HOME).
+#
+# Runs ~/bin/dotfiles-pull at login and every hour. The Linux equivalent is
+# templates/.config/systemd/user/dotfiles-pull.timer.
+#
+# Load:    launchctl bootstrap gui/$UID ~/Library/LaunchAgents/com.ryan953.dotfiles.pull.plist
+#          (also happens at login, once the plist is there)
+# Unload:  launchctl bootout gui/$UID/com.ryan953.dotfiles.pull
+# Run now: launchctl kickstart gui/$UID/com.ryan953.dotfiles.pull
+# Log:     ~/Library/Logs/dotfiles-pull.log
+
+cat <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.ryan953.dotfiles.pull</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>${HOME}/bin/dotfiles-pull</string>
+    </array>
+
+    <!-- Runs missed while asleep collapse into a single run on wake. -->
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Minute</key>
+        <integer>15</integer>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+
+    <key>StandardOutPath</key>
+    <string>${HOME}/Library/Logs/dotfiles-pull.log</string>
+    <key>StandardErrorPath</key>
+    <string>${HOME}/Library/Logs/dotfiles-pull.log</string>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>
+PLIST

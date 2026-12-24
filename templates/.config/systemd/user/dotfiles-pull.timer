@@ -1,0 +1,14 @@
+# Enable:  systemctl --user daemon-reload && systemctl --user enable --now dotfiles-pull.timer
+#          sudo loginctl enable-linger "$USER"   (to run while logged out)
+# Disable: systemctl --user disable --now dotfiles-pull.timer
+[Unit]
+Description=Pull ~/.dotFiles every hour
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=10m
+# Catch up after being off
+Persistent=true
+
+[Install]
+WantedBy=timers.target
