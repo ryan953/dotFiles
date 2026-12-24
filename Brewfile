@@ -20,7 +20,6 @@ tap "domt4/autoupdate", trusted: { commands: ["autoupdate"] }
 tap "umputun/apps", trusted: { formulae: ["revdiff"] }
 
 # Dependencies from install-zsh.sh
-brew "agent-browser"
 brew "ast-grep"
 brew "bat"
 brew "colima"

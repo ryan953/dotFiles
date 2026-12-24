@@ -383,8 +383,7 @@ init () {
         sudo chsh -s "$zsh_path" "$USER"
       fi
 
-      # Download the browser that agent-browser drives
-      agent-browser install
+      npm install -g @playwright/cli@latest
 
       npx @sentry/dotagents --user install
 
