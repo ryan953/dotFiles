@@ -2,4 +2,6 @@
 # Writes this host's ~/.claude/settings.json from claude/settings/*.json.
 set -euo pipefail
 root="${0%/generators/*}"
-exec python3 "$root/claude/build-settings.py"
+# install.sh puts uv here. A bare server has no python3.
+export PATH="$HOME/.local/bin:$PATH"
+exec "$root/claude/build-settings.py"

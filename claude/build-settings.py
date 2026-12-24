@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --quiet --no-project --managed-python --script
 """Build ~/.claude/settings.json for this host from the layers in claude/settings/.
 
 Claude Code reads one user settings file and has no include, so each host gets

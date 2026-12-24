@@ -1,3 +1,46 @@
+# Install
+
+On a new machine:
+
+```bash
+$ bash -c "$(curl -fsSL https://raw.githubusercontent.com/ryan953/dotFiles/main/install.sh)"
+```
+
+From a checkout:
+
+```bash
+$ ./install.sh                 # everything
+$ ./install.sh link plugins    # some steps
+$ ./install.sh --help
+```
+
+`install.sh` only fetches git, uv and Python. The rest is in `install/`, and uses
+nothing outside the standard library:
+
+- `config.py`: what to install, and which dotfiles belong to one OS
+- `steps.py`: the steps, and the order of their tasks
+- `tasks/`: each task, for macOS, Linux or both
+- `lib/`: linking, generating, cloning, downloading, running tasks
+
+Commands are t-strings: ``run(t"git clone {url} {dest}")`` is run by bash, with each
+value quoted.
+
+Test it in a clean container with `install/test/linux.sh [image]`.
+
+Versions are pinned in `install/config.py`, `install/.python-version` and
+`install.sh` (uv). Renovate opens pull requests for them, and the `install`
+workflow runs the Linux install on each one. Homebrew, apt, vim plugins,
+Node and Claude Code are not pinned.
+
+uv lands in `~/.local/bin`, so it's there for other projects too. The installer
+runs on uv's own Python and leaves the machine's `python3` alone.
+
+The `schedule` step turns on [auto-pull](#auto-pull).
+
+The `cleanup` step lists files and folders that older versions left in `~`, with the
+commands to remove them. It deletes nothing. The list is in `config.py`: add to it
+when you remove a dotfile or a tool.
+
 # Testing in Ubuntu
 
 ```bash
@@ -7,11 +50,7 @@ $ docker run -it --rm -v $(pwd):/home/ryan953/dotFiles ubuntu-zsh
 
 Then in the image run:
 ```bash
-$ ~/dotFiles/bootstrap.sh; ~/dotFiles/install-zsh.sh && /bin/zsh
-```
-# Install
-```bash
-$ bootstrap.sh && /bin/zsh
+$ ~/dotFiles/install.sh && zsh
 ```
 
 # iTerm colors:
@@ -31,14 +70,17 @@ $ zinit update --all
 # Host profiles
 Each host has a profile: `work`, `personal` or `srv`. `templates/bin/dotfiles-profile` prints it.
 It reads `$DOTFILES_PROFILE`, then `~/.config/dotfiles/profile`, then guesses (Linux is `srv`; a Mac with `~/code/sentry` or `box` is `work`).
-To change it: `echo personal > ~/.config/dotfiles/profile`, then run `install-zsh.sh`.
+To change it: `echo personal > ~/.config/dotfiles/profile`, then run `./install.sh generate agents`.
 
-`install-zsh.sh` generates these files for the profile:
+The `generate` step writes these files for the profile:
 - `~/.claude/settings.json` from `claude/settings/*.json` (layers per profile are in `claude/build-settings.py`)
 - `~/.claude/CLAUDE.profile.md` from `claude/profiles/`, imported by `~/.claude/CLAUDE.md`
-- `~/.agents/agents.toml`, which installs skills from `~/code/skills` when it is cloned, else from GitHub
 
-The Claude app also writes to `~/.claude/settings.json`. Run `claude-settings-drift` to list those writes, copy the wanted ones into a layer, and run `install-zsh.sh` again.
+The `agents` step then installs the plugins that `settings.json` turns on, and links the skills listed in `install/config.py`. Skills from `ryan953/skills` come from `~/code/skills` when it is cloned.
+
+Auto-pull only links files. After it pulls a change to `claude/`, run `./install.sh generate`.
+
+The Claude app also writes to `~/.claude/settings.json`. Run `claude-settings-drift` to list those writes, copy the wanted ones into a layer, and run `./install.sh generate`.
 
 
 # Auto-pull
@@ -47,11 +89,4 @@ The Claude app also writes to `~/.claude/settings.json`. Run `claude-settings-dr
 new files. It never touches local work, and doesn't install packages. The prompt
 shows `dotfiles` when there is something to commit, push or pull by hand.
 
-On macOS a LaunchAgent runs it, starting at the first login after `install-zsh.sh`.
-On Linux, turn on the systemd user timer once its files are linked:
-
-```bash
-$ systemctl --user daemon-reload
-$ systemctl --user enable --now dotfiles-pull.timer
-$ sudo loginctl enable-linger "$USER"    # run while logged out too
-```
+It runs from a LaunchAgent on macOS and a systemd user timer on Linux.

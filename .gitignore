@@ -1,6 +1,4 @@
 *.local.json
 *.env.local
 .claude/worktrees/
-
-# Per host, written by dotagents
-.agents/agents.lock
+__pycache__/

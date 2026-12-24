@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
 # Lists what the Claude app wrote to ~/.claude/settings.json that is not in
 # ~/.dotFiles/claude/settings/. Copy each wanted line into a layer, then run
-# install-zsh.sh again, which regenerates the file.
-exec python3 "$HOME/.dotFiles/claude/build-settings.py" --drift "$@"
+# `~/.dotFiles/install.sh generate`, which writes the file again.
+exec "$HOME/.dotFiles/claude/build-settings.py" --drift "$@"

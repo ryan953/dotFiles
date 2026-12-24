@@ -1,5 +1,4 @@
-# Enable:  systemctl --user daemon-reload && systemctl --user enable --now dotfiles-pull.timer
-#          sudo loginctl enable-linger "$USER"   (to run while logged out)
+# Enable:  ./install.sh link schedule
 # Disable: systemctl --user disable --now dotfiles-pull.timer
 [Unit]
 Description=Pull ~/.dotFiles every hour
