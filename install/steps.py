@@ -11,7 +11,6 @@ STEPS = [
         packages.binaries,
         packages.fnm,
         packages.node_linux,
-        packages.rosetta,
         packages.homebrew,
         packages.touch_id,
         packages.brew_bundle,
