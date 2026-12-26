@@ -284,6 +284,75 @@ class UpdateTest(TempDirTest):
             self.assertTrue(again)
 
 
+# Stands in for TypeScript 7's server. The error it reports is its own version.
+TSC = """
+const { version } = require("../package.json");
+const send = (message) => {
+  const body = JSON.stringify({ jsonrpc: "2.0", ...message });
+  process.stdout.write(`Content-Length: ${body.length}\\r\\n\\r\\n${body}`);
+};
+let text = "";
+process.stdin.on("data", (chunk) => {
+  text += chunk;
+  for (let m; (m = /Content-Length: (\\d+)\\r\\n\\r\\n/.exec(text)) && text.length >= m[0].length + +m[1]; ) {
+    const { id, method } = JSON.parse(text.slice(m[0].length, m[0].length + +m[1]));
+    text = text.slice(m[0].length + +m[1]);
+    if (method === "initialize") send({ id, result: { capabilities: {} } });
+    if (method === "textDocument/diagnostic") send({ id, result: { kind: "full", items: [{ message: version }] } });
+  }
+});
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "needs Node")
+class TypescriptLanguageServerTest(TempDirTest):
+    def install(self, folder, version):
+        lib = self.dir / folder / "node_modules/typescript"
+        (lib / "bin").mkdir(parents=True)
+        (lib / "package.json").write_text(json.dumps({"version": version}))
+        (lib / "bin/tsc").write_text(TSC)
+
+    def errors(self, count, *files):
+        """Opens the files, and returns the first errors that come back, by file."""
+        command = [ROOT / "templates/bin/typescript-language-server", "--stdio"]
+        server = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.addCleanup(server.stdout.close)
+        self.addCleanup(server.wait)
+        self.addCleanup(server.stdin.close)
+
+        def send(**message):
+            body = json.dumps({"jsonrpc": "2.0", **message})
+            server.stdin.write(f"Content-Length: {len(body)}\r\n\r\n{body}".encode())
+            server.stdin.flush()
+
+        send(id=1, method="initialize", params={"capabilities": {}})
+        for file in files:
+            path = self.dir / file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            document = {"uri": path.as_uri(), "languageId": "typescript", "version": 1, "text": ""}
+            send(method="textDocument/didOpen", params={"textDocument": document})
+        found = {}
+        while len(found) < count:
+            size = int(server.stdout.readline().split(b":")[1])
+            server.stdout.readline()
+            message = json.loads(server.stdout.read(size))
+            if message.get("method") == "textDocument/publishDiagnostics":
+                file = Path(message["params"]["uri"].removeprefix("file://")).relative_to(self.dir)
+                found[str(file)] = message["params"]["diagnostics"][0]["message"]
+        return found
+
+    def test_each_file_gets_the_version_of_its_own_project(self):
+        self.install("one", "7.2.0")
+        self.install("two", "7.3.0")
+        files = ["one/packages/ui/a.ts", "two/a.ts"]
+        self.assertEqual(self.errors(2, *files), dict(zip(files, ["7.2.0", "7.3.0"])))
+
+    def test_a_project_without_a_server_gets_no_errors(self):
+        self.install("old", "5.9.0")
+        self.install("one", "7.2.0")
+        self.assertEqual(self.errors(1, "none/a.ts", "old/a.ts", "one/a.ts"), {"one/a.ts": "7.2.0"})
+
+
 class ConfigTest(unittest.TestCase):
     def test_for_platform_drops_only_the_other_os(self):
         only = {"darwin": ["Library/", "bin/gs"], "linux": ["bin/inotify"]}
