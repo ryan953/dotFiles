@@ -36,6 +36,6 @@ Prefer the LSP or `ast-grep` for finding and rewriting code: they match structur
 
 ## Tests and React
 
-- Prefer integration tests to unit tests, and test what the user sees and does.
-- Test components with React Testing Library, including accessibility: roles, labels and keyboard navigation.
+- Write both unit and integration tests where possible. Unit tests suit complex logic with interesting inputs and outputs. Integration tests suit modules working together, and stay stable when the code inside them changes.
+- Test components with React Testing Library: what the user sees and does, including accessibility: roles, labels and keyboard navigation.
 - Prefer composition and custom hooks for shared logic. Keep styles next to their component.
