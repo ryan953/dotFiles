@@ -494,5 +494,43 @@ class GitTest(TempDirTest):
         self.assertEqual(rc.read_text(), "mine")
 
 
+class BashHookTest(TempDirTest):
+    """The hooks that check a Bash command before it runs. Exit 2 stops it, and Claude sees stderr."""
+
+    def hook(self, name, command, cwd=None):
+        event = {"cwd": str(cwd or self.dir), "tool_input": {"command": command}}
+        hook = ROOT / "templates/.claude" / name
+        return subprocess.run([hook], input=json.dumps(event), capture_output=True, text=True)
+
+    def test_stops_a_pr_that_is_not_a_draft(self):
+        for command in [
+            "gh pr create --fill",
+            'git push && GH_TOKEN=x gh pr create --title "a; b"',
+            "url=$(gh pr create --fill 2>&1)",
+            "# don't\ngh pr create",
+            'gh pr create --body "explains --draft"',
+            "gh pr create --body \"$(cat <<'EOF'\nit's --draft\nEOF\n)\"",
+        ]:
+            with self.subTest(command):
+                result = self.hook("require-draft-pr.sh", command)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("Add --draft", result.stderr)
+
+    def test_allows_drafts_and_other_commands(self):
+        for command in [
+            "gh pr create --draft --fill",
+            "gh pr create -fd",
+            'gh pr create \\\n  --title "a b" \\\n  --draft',
+            "gh pr create --draft=false --fill",
+            "gh pr list",
+            'git commit -m "explain\ngh pr create"',
+            "cat > notes.md <<'EOF'\ngh pr create\nEOF",
+            'rg "gh pr create"',
+        ]:
+            with self.subTest(command):
+                result = self.hook("require-draft-pr.sh", command)
+                self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+
 if __name__ == "__main__":
     unittest.main()
