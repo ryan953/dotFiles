@@ -8,6 +8,14 @@ Don't hard-code machine-specific paths such as `/Users/<name>` in code, config o
 
 Keep instruction files such as `CLAUDE.md` and skills short. Leave out what Claude already knows or a tool already does.
 
+## Git Hosts
+
+- `ryan953/*` is my own account. I merge my own PRs there.
+- `getsentry/*` is my employer. PRs get a review first. In `getsentry/sentry` and `getsentry/getsentry`, merge only with `gh pr merge --auto`, and only when I ask.
+- These getsentry repos are solo, like `ryan953/*`: `vscode-sentry-routes-explorer`, `vscode-flagpole-explorer`, `repo-metrics`, `sentry-refactor-tasks`.
+- Before you discard uncommitted changes, make sure they are yours: other sessions share checkouts.
+- Don't print secrets.
+
 ## Package Manager
 
 Use the one the project already uses: the `packageManager` field in `package.json`, or the lockfile. The wrong one rewrites the lockfile or adds a second.
