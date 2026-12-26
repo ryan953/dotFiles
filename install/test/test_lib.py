@@ -332,6 +332,43 @@ class ClaudeSettingsTest(unittest.TestCase):
         self.assertNotIn("Notification", self.build("srv")["hooks"])
 
 
+class LintHookTest(TempDirTest):
+    """The hook that lints what Claude edits. Claude sees stderr, and only on exit 2."""
+
+    def lint(self, manager, exit_code, scripts, installed=True):
+        package = {"packageManager": f"{manager}@1.0.0", "scripts": scripts, "devDependencies": {"eslint": "1"}}
+        (self.dir / "package.json").write_text(json.dumps(package))
+        (self.dir / "a.js").write_text("a")
+        if installed:
+            (self.dir / "node_modules").mkdir()
+        stub = self.dir / "bin" / manager
+        stub.parent.mkdir()
+        stub.write_text(f"#!/bin/sh\necho \"ran: $*\"\nexit {exit_code}\n")
+        stub.chmod(0o755)
+        env = {**os.environ, "PATH": f"{stub.parent}:/usr/bin:/bin"}
+        event = json.dumps({"tool_input": {"file_path": str(self.dir / "a.js")}})
+        hook = ROOT / "templates/.claude/lint.sh"
+        return subprocess.run([hook], input=event, capture_output=True, text=True, env=env)
+
+    def test_errors_that_are_left_reach_claude(self):
+        result = self.lint("pnpm", 1, {"lint": "eslint"})
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("ran: run lint --fix a.js", result.stderr)
+
+    def test_npm_needs_a_separator_before_the_flags(self):
+        self.assertIn("ran: run lint -- --fix a.js", self.lint("npm", 1, {"lint": "eslint"}).stderr)
+
+    def test_yarn_runs_a_linter_without_a_script(self):
+        self.assertIn("ran: run eslint --fix a.js", self.lint("yarn", 1, {}).stderr)
+
+    def test_quiet_when_nothing_is_left_to_fix(self):
+        result = self.lint("pnpm", 0, {"lint": "eslint"})
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+
+    def test_quiet_before_the_packages_are_installed(self):
+        self.assertEqual(self.lint("pnpm", 1, {"lint": "eslint"}, installed=False).returncode, 0)
+
+
 class GitTest(TempDirTest):
     def test_ensure_repo_moves_to_the_pin_and_the_clone_can_still_be_pulled(self):
         origin, clone, fresh = self.dir / "origin", self.dir / "clone", self.dir / "fresh"

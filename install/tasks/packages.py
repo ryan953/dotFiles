@@ -8,7 +8,7 @@ import config
 from lib import log
 from lib.fetch import ensure_binary
 from lib.files import read_if_exists
-from lib.platform import ARM, HOME, ROOT, tilde
+from lib.platform import HOME, ROOT, tilde
 from lib.shell import ask, has, output, require, run, sudo
 from lib.task import Skip, describe, mode, task
 
@@ -61,15 +61,6 @@ def fnm():
 
 
 # macOS
-
-
-@task("rosetta", on="darwin", attended="installs a part of macOS")
-def rosetta():
-    if not ARM:
-        raise Skip("not needed on Intel")
-    if ask(t"arch -x86_64 /usr/bin/true").returncode == 0:
-        raise Skip("already installed")
-    run(t"softwareupdate --install-rosetta --agree-to-license")
 
 
 @task("homebrew", on="darwin", attended="needs sudo")
