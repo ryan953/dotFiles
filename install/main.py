@@ -75,7 +75,7 @@ def summarize(results) -> None:
     for text in closing:
         print(f"\n{text}")
     print("\nExtend this setup by editing:")
-    for name in (".zprofile", ".gitconfig.local", ".ssh/config.local"):
+    for name in (".zprofile", ".gitconfig.local", ".ssh/config.local", ".config/dotfiles/ntfy-topic"):
         print(f" {log.green('✔') if exists(HOME / name) else log.red('✘')} ~/{name}")
     print("\nStart a new zsh session to load changes.")
 

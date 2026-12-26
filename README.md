@@ -80,4 +80,9 @@ To leave a task out, give it a reason: `@task("apt", attended="needs sudo")`.
 It never touches local work, and does nothing while the repo is on another branch. The prompt
 shows `dotfiles` when there is something to commit, push or pull by hand.
 
+To get a notification when it fails, put the name of an [ntfy.sh](https://ntfy.sh) topic in
+`~/.config/dotfiles/ntfy-topic` on each machine, and subscribe to it in the ntfy app. Use a
+long random name and don't commit it: anyone who knows it can read the topic. The same
+failure is sent once, not every hour.
+
 It runs from a LaunchAgent on macOS and a systemd user timer on Linux.

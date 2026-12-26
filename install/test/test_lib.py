@@ -333,7 +333,7 @@ class GitTest(TempDirTest):
         origin, clone = self.dir / "origin", self.dir / "clone"
         (origin / "templates/bin").mkdir(parents=True)
         shutil.copy(ROOT / "templates/bin/dotfiles-pull", origin / "templates/bin/dotfiles-pull")
-        (origin / "install.sh").write_text('#!/bin/sh\necho "$*" >> "$HOME/runs"\necho "✘ broken"\n[ ! -e "$HOME/fail" ]\n')
+        (origin / "install.sh").write_text('#!/bin/sh\necho "$*" >> "$HOME/runs"\necho " ✘ link:broken (exit 1: private)"\n[ ! -e "$HOME/fail" ]\n')
         (origin / "install.sh").chmod(0o755)
         rc = clone / "rc"
         home = self.dir / "home"
@@ -371,7 +371,7 @@ class GitTest(TempDirTest):
         (home / "fail").touch()
         with self.assertRaises(subprocess.CalledProcessError) as failed:
             pull()
-        self.assertIn("✘ broken", failed.exception.stdout)
+        self.assertIn("✘ link:broken", failed.exception.stdout)
         (home / "fail").unlink()
         ran = len(updates())
 
@@ -386,6 +386,55 @@ class GitTest(TempDirTest):
         self.assertIn("is on topic", pull())
         self.assertEqual(len(updates()), ran)  # not with local work in the way
         self.assertEqual(rc.read_text(), "mine")
+
+    def test_dotfiles_pull_sends_each_failure_once(self):
+        origin, clone, home = self.dir / "origin", self.dir / "clone", self.dir / "home"
+        (origin / "templates/bin").mkdir(parents=True)
+        shutil.copy(ROOT / "templates/bin/dotfiles-pull", origin / "templates/bin/dotfiles-pull")
+        (origin / "install.sh").write_text('#!/bin/sh\ncat "$HOME/fail" 2> /dev/null || exit 0\nexit 1\n')
+        (origin / "install.sh").chmod(0o755)
+        git(self.dir, "init", "-q", "-b", "main", origin)
+        git(origin, "add", "-A")
+        git(origin, "commit", "-q", "-m", "one")
+        git(self.dir, "clone", "-q", origin, clone)
+
+        curl = home / ".local/bin/curl"  # first in the PATH that the script sets
+        curl.parent.mkdir(parents=True)
+        curl.write_text('#!/bin/sh\n[ ! -e "$HOME/offline" ] || exit 6\nprintf "%s\\n" "$*" >> "$HOME/sent"\n')
+        curl.chmod(0o755)
+        topic, fail, sent = home / ".config/dotfiles/ntfy-topic", home / "fail", home / "sent"
+
+        def pull(ok):
+            env = {**os.environ, "HOME": str(home)}
+            done = subprocess.run([clone / "templates/bin/dotfiles-pull"], capture_output=True, env=env)
+            self.assertEqual(done.returncode == 0, ok)
+            return sent.read_text().splitlines() if sent.exists() else []
+
+        fail.write_text(" ✘ link:a (exit 1: private)\n ✘ link:b (needs a)\n")
+        self.assertEqual(pull(ok=False), [])  # no topic on this machine
+        topic.parent.mkdir(parents=True)
+        topic.write_text("secret-topic\n")
+        (home / "offline").touch()
+        self.assertEqual(pull(ok=False), [])
+        (home / "offline").unlink()
+        [message] = pull(ok=False)
+        self.assertIn("Failed: link:a link:b. See", message)
+        self.assertTrue(message.endswith("https://ntfy.sh/secret-topic"))
+        self.assertNotIn("private", message)
+        self.assertEqual(len(pull(ok=False)), 1)  # the same failure
+
+        fail.write_text("crashed\n")
+        self.assertIn("stopped early", pull(ok=False)[-1])
+        fail.unlink()
+        self.assertEqual(len(pull(ok=True)), 2)
+        fail.write_text("crashed\n")
+        self.assertEqual(len(pull(ok=False)), 3)  # back after a run that worked
+
+        git(clone, "commit", "-q", "--allow-empty", "-m", "mine")
+        git(origin, "commit", "-q", "--allow-empty", "-m", "two")
+        self.assertIn("Could not pull", pull(ok=False)[-1])
+        origin.rename(self.dir / "moved")
+        self.assertIn("Could not fetch", pull(ok=False)[-1])
 
 
 if __name__ == "__main__":

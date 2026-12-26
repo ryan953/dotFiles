@@ -7,19 +7,50 @@
 # everything as it is and exits 1, and the prompt shows how far behind we are.
 # Run ./install.sh yourself for the rest. `./install.sh --list --update` shows what
 # this runs. The output of the last update is in ~/.local/state/dotfiles/update.log.
+#
+# A failure is sent to the ntfy.sh topic named in ~/.config/dotfiles/ntfy-topic, if
+# that file exists. Anyone who knows the name can read the topic, so it isn't in this
+# repo, and only the names of failed tasks are sent, never their output.
 set -euo pipefail
+
+state="$HOME/.local/state/dotfiles"
+failure="It stopped before the pull"
+
+# Sends each failure once, not every hour: again when it changes, or comes back after
+# a run that worked
+notify () {
+  local status=$? topic sent="$state/notified"
+  if [ "$status" = 0 ]; then
+    rm -f "$sent"
+    return
+  fi
+  topic="$(cat "$HOME/.config/dotfiles/ntfy-topic" 2> /dev/null || true)"
+  if [ -z "$topic" ] || [ "$(cat "$sent" 2> /dev/null || true)" = "$failure" ]; then
+    return
+  fi
+  # When this can't be sent, the next run tries again
+  if curl -fsS --max-time 20 -o /dev/null -H "Title: dotfiles update failed on $(uname -n | cut -d. -f1)" \
+    -H "Tags: warning" -d "$failure" "https://ntfy.sh/$topic"; then
+    mkdir -p "$state"
+    echo "$failure" > "$sent"
+  else
+    echo "Could not send a notification to ntfy.sh"
+  fi
+}
+trap notify EXIT
 
 main () {
   # launchd and systemd start us with a bare PATH
   export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
   export GIT_TERMINAL_PROMPT=0
 
-  local root branch url before log
+  local root branch url before log failed
   root="$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)"
   cd "$root"
 
   # The repo is public, so fetch over https: no ssh key to unlock in the background
   url="$(git remote get-url origin | sed -E 's#^(ssh://)?git@github\.com[:/]#https://github.com/#')"
+  failure="Could not fetch from GitHub"
   git fetch --quiet "$url" "+refs/heads/main:refs/remotes/origin/main"
 
   branch="$(git symbolic-ref --quiet --short HEAD || echo "a detached HEAD")"
@@ -29,6 +60,7 @@ main () {
   fi
 
   before="$(git rev-parse HEAD)"
+  failure="Could not pull: local changes or commits are in the way"
   git merge --quiet --ff-only refs/remotes/origin/main
   if [ "$(git rev-parse HEAD)" != "$before" ]; then
     echo "$(date '+%Y-%m-%d %H:%M') Pulled $root"
@@ -36,11 +68,14 @@ main () {
   fi
 
   # Also without new commits: skills and vim plugins follow their own repos
-  log="$HOME/.local/state/dotfiles/update.log"
-  mkdir -p "$(dirname "$log")"
+  failure="The update stopped early. See ~/.local/state/dotfiles/update.log"
+  log="$state/update.log"
+  mkdir -p "$state"
   if ! "$root/install.sh" --update > "$log" 2>&1 < /dev/null; then
     echo "$(date '+%Y-%m-%d %H:%M') The update failed. See $log"
     grep '✘ [a-z]' "$log" || tail -n 5 "$log"
+    failed="$(sed -nE 's/^ ✘ ([a-z-]+:[^ ]+).*/\1/p' "$log" | paste -sd ' ' -)"
+    [ -z "$failed" ] || failure="Failed: $failed. See ~/.local/state/dotfiles/update.log"
     return 1
   fi
 }
