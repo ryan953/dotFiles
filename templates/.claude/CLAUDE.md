@@ -18,7 +18,8 @@ For a new JavaScript project, use TypeScript, `pnpm` and the latest stable Node.
 
 - Say why the change is needed, and give an overview of how it gets there.
 - Explain design choices that aren't obvious. If an obvious approach wasn't chosen, say why.
-- Link PRs or files that must change before or after this one.
+- Describe each PR as an independent change against the base branch, even when it was split out of a larger PR. The smaller one is what gets reviewed, and it is often better scoped.
+- Mention other PRs or files only when they must change before or after this one.
 - Name any feature flags, so people can test the change.
 - For visual changes, include screenshots. Take them with browser automation.
 
