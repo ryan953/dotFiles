@@ -410,6 +410,35 @@ class LintHookTest(TempDirTest):
         self.assertEqual(self.lint("pnpm", 1, {"lint": "eslint"}, installed=False).returncode, 0)
 
 
+class HomePathHookTest(TempDirTest):
+    """The hook that spots full home paths in what Claude writes. Claude sees stderr, and only on exit 2."""
+
+    def edit(self, file, response=None, **tool_input):
+        hook = ROOT / "templates/.claude/warn-home-path.sh"
+        event = {"tool_input": {"file_path": str(self.dir / file), **tool_input}, "tool_response": response or {}}
+        env = {**os.environ, "HOME": "/Users/jo.b"}
+        result = subprocess.run([hook], input=json.dumps(event), capture_output=True, text=True, env=env)
+        self.assertIn((result.returncode, bool(result.stderr)), [(0, False), (2, True)])
+        return result.stderr
+
+    def test_reports_a_new_home_path(self):
+        git(self.dir, "init", "-q")
+        self.assertIn("adds /Users/jo.b,", self.edit("a.sh", content="cd /Users/jo.b/code"))
+        self.assertIn("adds /home/jo.b,", self.edit("a.sh", old_string="x", new_string='"/home/jo.b"'))
+        self.assertIn("adds", self.edit("a.sh", {"originalFile": "x"}, content="/Users/jo.b"))
+
+    def test_ignores_the_rest(self):
+        self.assertEqual(self.edit("a.sh", content="/Users/jo.b/code"), "")  # not in a repo
+        git(self.dir, "init", "-q")
+        (self.dir / ".gitignore").write_text(".env\n")
+        self.assertEqual(self.edit(".env", content="/Users/jo.b/code"), "")
+        for text in ["$HOME/code ~/code", "/Users/jo.bell/code", "/Users/joxb/code", "/Users/other"]:
+            self.assertEqual(self.edit("a.sh", content=text), "")
+        was = "cd /Users/jo.b/code"
+        self.assertEqual(self.edit("a.sh", old_string=was, new_string=was + " && ls"), "")
+        self.assertEqual(self.edit("a.sh", {"originalFile": was}, content=was + "\n"), "")
+
+
 class GitTest(TempDirTest):
     def test_ensure_repo_moves_to_the_pin_and_the_clone_can_still_be_pulled(self):
         origin, clone, fresh = self.dir / "origin", self.dir / "clone", self.dir / "fresh"
