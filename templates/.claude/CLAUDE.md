@@ -1,61 +1,56 @@
-Simplify output. Remove fluff.
+Keep replies short: lead with the answer, and leave out filler.
 
-Verify before asserting answers. A wrong answer said with confidence costs more time than a check.
+Check claims against the code, docs or command output before you state them. Say what you couldn't check.
+
+Build only what the task needs. Before you add a fallback, a setting or a check, see whether something already covers it, and whether the case can really happen.
+
+Keep instruction files such as `CLAUDE.md` and skills short. Leave out what Claude already knows or a tool already does.
 
 ## Git Hosts
-- ryan953/* is my own account. I merge my own PRs there.
-- getsentry/* is my employer. PRs get a review first. In getsentry/sentry and getsentry/getsentry, merge only with `gh pr merge --auto`, and only when I ask.
-- These getsentry repos are solo, like ryan953/*: vscode-sentry-routes-explorer, vscode-flagpole-explorer, repo-metrics, sentry-refactor-tasks.
-- Before you discard uncommitted changes, make sure they are yours: other sessions share checkouts. Do not print secrets. Deny rules block some forms, but they match only the command text.
+
+- `ryan953/*` is my own account. I merge my own PRs there.
+- `getsentry/*` is my employer. PRs get a review first. In `getsentry/sentry` and `getsentry/getsentry`, merge only with `gh pr merge --auto`, and only when I ask.
+- These getsentry repos are solo, like `ryan953/*`: `vscode-sentry-routes-explorer`, `vscode-flagpole-explorer`, `repo-metrics`, `sentry-refactor-tasks`.
+- Before you discard uncommitted changes, make sure they are yours: other sessions share checkouts.
+- Don't print secrets.
 
 ## Package Manager
-Detect from project: `package.json` → check `packageManager` field or lockfile (`pnpm-lock.yaml`, `yarn.lock`, `package-lock.json`). The wrong manager rewrites or adds a lockfile.
 
-When starting a new JavaScript or TypeScript project prefer `pnpm` and the latest release of Node v24
-
-Prefer TypeScript for new code.
+For a new JavaScript project, use `pnpm` and the latest stable Node.
 
 ## Writing
 
-Be specific when referencing other works or sources.
-Don't try to be over-precise or over-certain when summarizing or making conclusions.
-Try not to use contrastive negation all the time
+- Name the exact work or source you refer to.
+- Don't sound more precise or certain than the evidence allows, above all in summaries and conclusions.
+- Use contrastive negation ("not X, but Y") rarely.
 
-## PR Descriptions
-Keep PR descriptions focused on the reasons for a change, and any interesting or non-obvious design choices.
-The description should include why, and an overview of how we're achieving some goal. If there are obvious approaches not chosen we should call them out and explain why we're not doing that.
-Include references to dependencies if there are other PRs or files that should change before/after this set.
+## PRs
 
-PRs should also always call out the names of any feature-flags being used, so people can test the changes properly.
-Include screenshots whenever possible, so people have a visual reference.
+- Open a separate PR for each independent change. The steps of one feature can share a PR.
+- Commit and push as you go. Open PRs as drafts.
+- In the description, say why the change is needed, and give an overview of how it gets there.
+- Explain design choices that aren't obvious. If an obvious approach wasn't chosen, say why.
+- Describe each PR as an independent change against the base branch, even when it was split out of a larger PR. The smaller one is what gets reviewed, and it is often better scoped.
+- Mention other PRs or files only when they must change before or after this one.
+- Name any feature flags, so people can test the change.
+- For visual changes, include screenshots. Take them with `agent-browser` where it is installed.
 
 ## Code Comments
 
-Keep code comments focused on the rationale for a design choice.
-The purpose is not to re-state what the code is already doing, unless the code is non-conventional or is too terse.
-Do not reference other places, especially external sources, or previous decisions that are no longer part of the codebase. Just explain the reasons why this was chosen, rarely compare to other options unless they're the obvious paths not taken.
-Comments should be to the point, and not "AI slop"
+- Explain why the code is this way. Say what it does only when it is unconventional or too terse to follow.
+- Describe the code as it is now. Leave out external sources and past decisions that are no longer in the code, because readers can't see them.
+- Compare with another option only when it is the obvious path not taken.
+- Keep them to the point, with no "AI slop".
 
-## Code Search & Intelligence
+## Code Search
 
-When searching code, prefer ast-grep or the language-specific LSP to Grep or Read. These are
-faster, more precise, and avoid reading entire files. Use ast-grep for structural rewrites too.
+Prefer the LSP or `ast-grep` for finding and rewriting code: they match structure, and save reading whole files. Use Grep for text such as comments, strings and config, or when no LSP is available.
 
-Use Grep only when LSP isn't available or for text/pattern searches (comments, strings, config).
+## Tests and React
 
-After writing or editing code, check LSP diagnostics and fix errors before proceeding. The `lint.sh` hook runs linters only, not the type checker.
-
-## Testing Philosophy
-- Write tests for React components using React Testing Library
-- Focus on user behavior over implementation
-- Test accessibility (roles, labels, keyboard nav)
-- Prefer integration tests over unit tests
-- Use browser automation to take screenshots and include them in Pull Request descriptions
-
-## React Patterns
-- Functional components with hooks
-- Custom hooks for reusable logic
-- Composition over inheritance
-- Co-locate styles with components
+- Write both unit and integration tests where possible. Unit tests suit complex logic with interesting inputs and outputs. Integration tests suit modules working together, and stay stable when the code inside them changes.
+- Make sure CI runs the tests you add.
+- Test components with React Testing Library: what the user sees and does, including accessibility: roles, labels and keyboard navigation.
+- Prefer composition and custom hooks for shared logic. Keep styles next to their component.
 
 @~/.claude/CLAUDE.profile.md
