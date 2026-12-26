@@ -5,7 +5,7 @@ from lib.task import Skip, closing, task
 
 
 # Only reports. Deleting is left to whoever reads it.
-@task("leftovers")
+@task("leftovers", attended="only reports")
 def leftovers():
     found = find_leftovers(HOME, config.REMOVED_LINKS, config.REMOVED)
     if not found:

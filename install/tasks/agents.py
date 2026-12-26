@@ -1,8 +1,10 @@
+import json
+
 import config
 from lib import log
 from lib.fetch import ensure_repo
 from lib.platform import HOME
-from lib.shell import run
+from lib.shell import output, run
 from lib.skills import link_skills, prune_skills
 from lib.task import task
 
@@ -35,7 +37,7 @@ def skills():
         raise RuntimeError(f"could not get {', '.join(failures)}")
 
 
-@task("claude", on="darwin")
+@task("claude", on="darwin", attended="updates itself")
 def claude():
     run(t"curl -fsSL https://claude.ai/install.sh | bash")
 
@@ -43,5 +45,9 @@ def claude():
 @task("claude-plugins", on="darwin", needs=["claude"])
 def claude_plugins():
     run(t"claude plugin marketplace add anthropics/claude-plugins-official")
+    run(t"claude plugin marketplace update claude-plugins-official")
+    installed = {plugin["id"] for plugin in json.loads(output(t"claude plugin list --json"))}
     for name in config.CLAUDE_PLUGINS:
-        run(t"claude plugin install {name}@claude-plugins-official")
+        plugin = f"{name}@claude-plugins-official"
+        # Installing also turns a plugin on, so don't do that to one that was turned off
+        run(t"claude plugin {'update' if plugin in installed else 'install'} {plugin}")

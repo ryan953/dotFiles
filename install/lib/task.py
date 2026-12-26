@@ -16,6 +16,7 @@ class Task:
     run: Callable[[], None]
     on: str | None
     needs: tuple[str, ...]
+    attended: str | None
 
 
 @dataclass(frozen=True)
@@ -39,7 +40,17 @@ attention: list[str] = []
 closing: list[str] = []
 
 
-def task(name: str, on: str | None = None, needs: tuple[str, ...] | list[str] = ()):
+@dataclass
+class Mode:
+    update: bool = False  # nobody is there: no sudo, no prompts
+
+
+mode = Mode()
+
+
+def task(
+    name: str, on: str | None = None, needs: tuple[str, ...] | list[str] = (), attended: str | None = None
+):
     """One thing to install or set up.
 
         @task("fzf")                         on every OS
@@ -49,8 +60,11 @@ def task(name: str, on: str | None = None, needs: tuple[str, ...] | list[str] = 
 
     `needs` names tasks that must not have failed earlier in the same run. It does
     not pull them in: `install.sh agents` won't reinstall Homebrew first.
+
+    `attended` says why a task must not run by itself. `install.sh --update` runs
+    every hour, and leaves out the tasks that have it.
     """
-    return lambda function: Task(name, function, on, tuple(needs))
+    return lambda function: Task(name, function, on, tuple(needs), attended)
 
 
 def step(name: str, description: str, tasks: list[Task]) -> Step:
@@ -70,6 +84,12 @@ def select(steps: list[Step], names: list[str]) -> list[Step]:
         for s in steps
     ]
     return [s for s in selected if s.tasks]
+
+
+def unattended(steps: list[Step]) -> list[Step]:
+    """Drops the tasks that need sudo or a person."""
+    kept = [replace(s, tasks=[t for t in s.tasks if not t.attended]) for s in steps]
+    return [s for s in kept if s.tasks]
 
 
 def run_steps(steps: list[Step]) -> list[Result]:

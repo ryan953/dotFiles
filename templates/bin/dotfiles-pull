@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Fast-forwards the dotfiles checkout to GitHub's main, then links any new files.
+# Fast-forwards the dotfiles checkout to GitHub's main, then updates everything
+# that needs neither sudo nor a person: links, packages, plugins and skills.
 # Runs hourly: from launchd on macOS, from a systemd user timer on Linux.
 #
 # It never stashes, merges or overwrites. When local work is in the way it leaves
 # everything as it is and exits 1, and the prompt shows how far behind we are.
-# It doesn't install packages; run ./install.sh for that.
+# Run ./install.sh yourself for the rest. `./install.sh --list --update` shows what
+# this runs. The output of the last update is in ~/.local/state/dotfiles/update.log.
 set -euo pipefail
 
 main () {
@@ -12,7 +14,7 @@ main () {
   export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
   export GIT_TERMINAL_PROMPT=0
 
-  local root branch url before
+  local root branch url before log
   root="$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)"
   cd "$root"
 
@@ -28,11 +30,19 @@ main () {
 
   before="$(git rev-parse HEAD)"
   git merge --quiet --ff-only refs/remotes/origin/main
-  if [ "$(git rev-parse HEAD)" = "$before" ]; then return; fi
+  if [ "$(git rev-parse HEAD)" != "$before" ]; then
+    echo "$(date '+%Y-%m-%d %H:%M') Pulled $root"
+    git --no-pager log --oneline "$before..HEAD"
+  fi
 
-  echo "$(date '+%Y-%m-%d %H:%M') Updated $root"
-  git --no-pager log --oneline "$before..HEAD"
-  "$root/install.sh" link
+  # Also without new commits: skills and vim plugins follow their own repos
+  log="$HOME/.local/state/dotfiles/update.log"
+  mkdir -p "$(dirname "$log")"
+  if ! "$root/install.sh" --update > "$log" 2>&1 < /dev/null; then
+    echo "$(date '+%Y-%m-%d %H:%M') The update failed. See $log"
+    grep '✘ [a-z]' "$log" || tail -n 5 "$log"
+    return 1
+  fi
 }
 
 main "$@"

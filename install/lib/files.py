@@ -1,5 +1,7 @@
+import fcntl
 import os
 import stat
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -30,6 +32,22 @@ def backup(file: Path) -> Path:
         dest = Path(f"{file}.{stamp}-{n}.bak")
         n += 1
     return file.rename(dest)
+
+
+@contextmanager
+def lock(file: Path, wait: bool):
+    """Holds a lock that goes away with the process. Yields False if it is taken and wait is off."""
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with file.open("w") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if not wait:
+                yield False
+                return
+            print("Waiting for the hourly update to finish...")
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        yield True
 
 
 def write_atomic(file: Path, content: str) -> None:
