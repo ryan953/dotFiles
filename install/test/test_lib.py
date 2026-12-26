@@ -218,10 +218,6 @@ class CleanupTest(TempDirTest):
         installed = list_files(ROOT / "templates") + list_files(ROOT / "generators")
         self.assertEqual([p for p in paths if any(f == p or f.startswith(f"{p}/") for f in installed)], [])
 
-    def test_removed_casks_are_not_in_the_brewfile(self):
-        casks = re.findall(r'^cask "([^"]+)"', (ROOT / "Brewfile").read_text(), re.MULTILINE)
-        self.assertEqual([name for name in config.REMOVED_CASKS if name in casks], [])
-
 
 class TaskTest(unittest.TestCase):
     def test_a_failure_blocks_what_needs_it_and_nothing_else(self):

@@ -37,9 +37,9 @@ runs on uv's own Python and leaves the machine's `python3` alone.
 
 The `schedule` step turns on [auto-pull](#auto-pull).
 
-The `cleanup` step lists files and folders that older versions left in `~`, and casks
-that are no longer in the Brewfile, with the commands to remove them. It deletes
-nothing. The lists are in `config.py`: add to them when you remove a dotfile or a tool.
+The `cleanup` step lists files and folders that older versions left in `~`, with the
+commands to remove them. It deletes nothing. The list is in `config.py`: add to it
+when you remove a dotfile or a tool.
 
 # Testing in Ubuntu
 
