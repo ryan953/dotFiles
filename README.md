@@ -69,8 +69,15 @@ $ zinit update --all
 
 # Auto-pull
 
-`~/bin/dotfiles-pull` runs hourly and fast-forwards this repo to `main`, then links
-new files. It never touches local work, and doesn't install packages. The prompt
+`~/bin/dotfiles-pull` runs hourly and fast-forwards this repo to `main`. Then it runs
+`./install.sh --update`, which is every task that needs neither sudo nor a person:
+links, Homebrew formulae, new apps, Node, plugins and skills. It doesn't upgrade apps
+that are installed, because they may be open. `./install.sh --list --update` shows the
+tasks, and the output of the last run is in `~/.local/state/dotfiles/update.log`.
+
+To leave a task out, give it a reason: `@task("apt", attended="needs sudo")`.
+
+It never touches local work, and does nothing while the repo is on another branch. The prompt
 shows `dotfiles` when there is something to commit, push or pull by hand.
 
 It runs from a LaunchAgent on macOS and a systemd user timer on Linux.
