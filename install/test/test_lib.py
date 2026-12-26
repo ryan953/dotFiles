@@ -290,6 +290,75 @@ class UpdateTest(TempDirTest):
             self.assertTrue(again)
 
 
+# Stands in for TypeScript 7's server. The error it reports is its own version.
+TSC = """
+const { version } = require("../package.json");
+const send = (message) => {
+  const body = JSON.stringify({ jsonrpc: "2.0", ...message });
+  process.stdout.write(`Content-Length: ${body.length}\\r\\n\\r\\n${body}`);
+};
+let text = "";
+process.stdin.on("data", (chunk) => {
+  text += chunk;
+  for (let m; (m = /Content-Length: (\\d+)\\r\\n\\r\\n/.exec(text)) && text.length >= m[0].length + +m[1]; ) {
+    const { id, method } = JSON.parse(text.slice(m[0].length, m[0].length + +m[1]));
+    text = text.slice(m[0].length + +m[1]);
+    if (method === "initialize") send({ id, result: { capabilities: {} } });
+    if (method === "textDocument/diagnostic") send({ id, result: { kind: "full", items: [{ message: version }] } });
+  }
+});
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "needs Node")
+class TypescriptLanguageServerTest(TempDirTest):
+    def install(self, folder, version):
+        lib = self.dir / folder / "node_modules/typescript"
+        (lib / "bin").mkdir(parents=True)
+        (lib / "package.json").write_text(json.dumps({"version": version}))
+        (lib / "bin/tsc").write_text(TSC)
+
+    def errors(self, count, *files):
+        """Opens the files, and returns the first errors that come back, by file."""
+        command = [ROOT / "templates/bin/typescript-language-server", "--stdio"]
+        server = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.addCleanup(server.stdout.close)
+        self.addCleanup(server.wait)
+        self.addCleanup(server.stdin.close)
+
+        def send(**message):
+            body = json.dumps({"jsonrpc": "2.0", **message})
+            server.stdin.write(f"Content-Length: {len(body)}\r\n\r\n{body}".encode())
+            server.stdin.flush()
+
+        send(id=1, method="initialize", params={"capabilities": {}})
+        for file in files:
+            path = self.dir / file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            document = {"uri": path.as_uri(), "languageId": "typescript", "version": 1, "text": ""}
+            send(method="textDocument/didOpen", params={"textDocument": document})
+        found = {}
+        while len(found) < count:
+            size = int(server.stdout.readline().split(b":")[1])
+            server.stdout.readline()
+            message = json.loads(server.stdout.read(size))
+            if message.get("method") == "textDocument/publishDiagnostics":
+                file = Path(message["params"]["uri"].removeprefix("file://")).relative_to(self.dir)
+                found[str(file)] = message["params"]["diagnostics"][0]["message"]
+        return found
+
+    def test_each_file_gets_the_version_of_its_own_project(self):
+        self.install("one", "7.2.0")
+        self.install("two", "7.3.0")
+        files = ["one/packages/ui/a.ts", "two/a.ts"]
+        self.assertEqual(self.errors(2, *files), dict(zip(files, ["7.2.0", "7.3.0"])))
+
+    def test_a_project_without_a_server_gets_no_errors(self):
+        self.install("old", "5.9.0")
+        self.install("one", "7.2.0")
+        self.assertEqual(self.errors(1, "none/a.ts", "old/a.ts", "one/a.ts"), {"one/a.ts": "7.2.0"})
+
+
 class ConfigTest(unittest.TestCase):
     def test_for_platform_drops_only_the_other_os(self):
         only = {"darwin": ["Library/", "bin/gs"], "linux": ["bin/inotify"]}
@@ -367,6 +436,35 @@ class LintHookTest(TempDirTest):
 
     def test_quiet_before_the_packages_are_installed(self):
         self.assertEqual(self.lint("pnpm", 1, {"lint": "eslint"}, installed=False).returncode, 0)
+
+
+class HomePathHookTest(TempDirTest):
+    """The hook that spots full home paths in what Claude writes. Claude sees stderr, and only on exit 2."""
+
+    def edit(self, file, response=None, **tool_input):
+        hook = ROOT / "templates/.claude/warn-home-path.sh"
+        event = {"tool_input": {"file_path": str(self.dir / file), **tool_input}, "tool_response": response or {}}
+        env = {**os.environ, "HOME": "/Users/jo.b"}
+        result = subprocess.run([hook], input=json.dumps(event), capture_output=True, text=True, env=env)
+        self.assertIn((result.returncode, bool(result.stderr)), [(0, False), (2, True)])
+        return result.stderr
+
+    def test_reports_a_new_home_path(self):
+        git(self.dir, "init", "-q")
+        self.assertIn("adds /Users/jo.b,", self.edit("a.sh", content="cd /Users/jo.b/code"))
+        self.assertIn("adds /home/jo.b,", self.edit("a.sh", old_string="x", new_string='"/home/jo.b"'))
+        self.assertIn("adds", self.edit("a.sh", {"originalFile": "x"}, content="/Users/jo.b"))
+
+    def test_ignores_the_rest(self):
+        self.assertEqual(self.edit("a.sh", content="/Users/jo.b/code"), "")  # not in a repo
+        git(self.dir, "init", "-q")
+        (self.dir / ".gitignore").write_text(".env\n")
+        self.assertEqual(self.edit(".env", content="/Users/jo.b/code"), "")
+        for text in ["$HOME/code ~/code", "/Users/jo.bell/code", "/Users/joxb/code", "/Users/other"]:
+            self.assertEqual(self.edit("a.sh", content=text), "")
+        was = "cd /Users/jo.b/code"
+        self.assertEqual(self.edit("a.sh", old_string=was, new_string=was + " && ls"), "")
+        self.assertEqual(self.edit("a.sh", {"originalFile": was}, content=was + "\n"), "")
 
 
 class GitTest(TempDirTest):
@@ -451,6 +549,87 @@ class GitTest(TempDirTest):
         self.assertIn("is on topic", pull())
         self.assertEqual(len(updates()), ran)  # not with local work in the way
         self.assertEqual(rc.read_text(), "mine")
+
+
+class BashHookTest(TempDirTest):
+    """The hooks that check a Bash command before it runs. Exit 2 stops it, and Claude sees stderr."""
+
+    def hook(self, name, command, cwd=None):
+        event = {"cwd": str(cwd or self.dir), "tool_input": {"command": command}}
+        hook = ROOT / "templates/.claude" / name
+        return subprocess.run([hook], input=json.dumps(event), capture_output=True, text=True)
+
+    def test_stops_a_pr_that_is_not_a_draft(self):
+        for command in [
+            "gh pr create --fill",
+            'git push && GH_TOKEN=x gh pr create --title "a; b"',
+            "url=$(gh pr create --fill 2>&1)",
+            "# don't\ngh pr create",
+            'gh pr create --body "explains --draft"',
+            "gh pr create --body \"$(cat <<'EOF'\nit's --draft\nEOF\n)\"",
+        ]:
+            with self.subTest(command):
+                result = self.hook("require-draft-pr.sh", command)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("Add --draft", result.stderr)
+
+    def test_allows_drafts_and_other_commands(self):
+        for command in [
+            "gh pr create --draft --fill",
+            "gh pr create -fd",
+            'gh pr create \\\n  --title "a b" \\\n  --draft',
+            "gh pr create --draft=false --fill",
+            "gh pr list",
+            'git commit -m "explain\ngh pr create"',
+            "cat > notes.md <<'EOF'\ngh pr create\nEOF",
+            'rg "gh pr create"',
+        ]:
+            with self.subTest(command):
+                result = self.hook("require-draft-pr.sh", command)
+                self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+    def test_stops_the_wrong_package_manager(self):
+        (self.dir / ".git").mkdir()
+        (self.dir / "package.json").write_text('{"packageManager": "pnpm@11.0.0"}')
+        old, new, nested = self.dir / "old", self.dir / "new", self.dir / "packages/a b"
+        for folder in (old, new, nested):
+            folder.mkdir(parents=True)
+        (old / "yarn.lock").touch()
+        (new / "package.json").write_text('{"packageManager": "bun@2.0.0"}')
+        (new / "package-lock.json").touch()
+
+        def check(command, cwd=self.dir):
+            return self.hook("check-package-manager.sh", command, cwd).stderr.partition(". ")[0]
+
+        pnpm = "This project uses pnpm, not "
+        for command, cwd, message in [
+            ("npm install", self.dir, pnpm + "npm"),
+            ("npm --silent i -D x", nested, pnpm + "npm"),
+            ("git pull && CI=1 yarn", self.dir, pnpm + "yarn"),
+            ("npm ci", new, "This project uses bun, not npm"),
+            ("cd old && pnpm add x", self.dir, "This project uses yarn, not pnpm"),
+            (f"npm --prefix {old} install", self.dir, "This project uses yarn, not npm"),
+            (f'cd "{old}"; bun add x', Path("/"), "This project uses yarn, not bun"),
+            ("pnpm install", self.dir, ""),
+            ("corepack pnpm add x", nested, ""),
+            ("cd old && yarn", self.dir, ""),
+            ("npm install -g x", self.dir, ""),
+            ("npm run build && npm view x", self.dir, ""),
+            ("yarn build", self.dir, ""),
+            ('cd "$(mktemp -d)" && npm install x', self.dir, ""),
+            ('git commit -m "use npm install"', self.dir, ""),
+        ]:
+            with self.subTest(command):
+                self.assertEqual(check(command, cwd), message)
+
+        # The project ends at the git root, and a new project has nothing to match
+        (old / ".git").mkdir()
+        (old / "yarn.lock").unlink()
+        self.assertEqual(check("npm install", old), "")
+        (old / "yarn.lock").touch()
+        (old / "package-lock.json").touch()
+        self.assertEqual(check("npm install", old), "")
+        self.assertEqual(check("pnpm install", old), "This project uses yarn or npm, not pnpm")
 
 
 if __name__ == "__main__":
