@@ -149,7 +149,13 @@ class LinkTest(TempDirTest):
         self.put("mine")
         self.dest.chmod(0o600)
         script("echo three")
+        with self.assertRaises(Skip):
+            generate(self.source, self.dest, written, keep_edits=True)
+        self.assertEqual(self.dest.read_text(), "mine")
         self.assertEqual(generate(self.source, self.dest, written).read_text(), "mine")
+        script("echo four")
+        self.assertIsNone(generate(self.source, self.dest, written, keep_edits=True))
+        self.assertEqual(self.dest.read_text(), "four\n")
 
 
 class SkillsTest(TempDirTest):
@@ -371,6 +377,28 @@ class ConfigTest(unittest.TestCase):
         patterns = [p for m in managers if "config" in m["managerFilePatterns"][0] for p in m["matchStrings"]]
         self.assertEqual(count(code, patterns), count(code, [r"\b(?:github|git)\("]))
         self.assertEqual(count((ROOT / "install.sh").read_text(), managers[-1]["matchStrings"]), 1)
+
+
+class ClaudeSettingsTest(unittest.TestCase):
+    def build(self, profile):
+        command = [sys.executable, ROOT / "claude/build-settings.py", "--profile", profile]
+        return json.loads(subprocess.run(command, check=True, capture_output=True, text=True).stdout)
+
+    def test_every_profile_keeps_the_deny_rules_and_auto_mode_defaults(self):
+        base = json.loads((ROOT / "claude/settings/base.json").read_text())
+        for profile in ("work", "personal", "srv"):
+            settings = self.build(profile)
+            self.assertLessEqual(set(base["permissions"]["deny"]), set(settings["permissions"]["deny"]))
+            for name, rules in settings["autoMode"].items():
+                if isinstance(rules, list):
+                    self.assertEqual(rules[0], "$defaults", f"{profile} {name}")
+
+    def test_work_and_mac_settings_stay_on_their_hosts(self):
+        self.assertIn("box@box", self.build("work")["enabledPlugins"])
+        self.assertNotIn("box@box", self.build("personal")["enabledPlugins"])
+        self.assertNotIn("~", self.build("work")["extraKnownMarketplaces"]["box"]["source"]["path"])
+        self.assertIn("Notification", self.build("work")["hooks"])
+        self.assertNotIn("Notification", self.build("srv")["hooks"])
 
 
 class LintHookTest(TempDirTest):

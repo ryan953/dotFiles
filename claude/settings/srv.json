@@ -1,0 +1,12 @@
+{
+  "autoMode": {
+    "environment": [
+      "$defaults",
+      "**This host (srv)**: a headless Linux server on the user's home LAN. It runs home-lan services and is a deploy target, so its running services are live."
+    ],
+    "soft_deny": [
+      "$defaults",
+      "Live Services on srv: stopping, restarting, removing or redeploying a running service on this host (`docker compose down`/`up`/`restart`, `docker rm`, `systemctl stop`/`restart`) unless the user asked for that action on that service."
+    ]
+  }
+}

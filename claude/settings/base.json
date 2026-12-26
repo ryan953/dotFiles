@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "CLAUDE_CODE_ENABLE_TELEMETRY": "0",
+    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1",
+    "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1",
+    "DIRENV_LOG_FORMAT": ""
+  },
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "includeCoAuthoredBy": false,
+  "permissions": {
+    "allow": [
+      "Bash(cat:*)",
+      "Bash(docker --version:*)",
+      "Bash(docker compose config:*)",
+      "Bash(docker compose ps:*)",
+      "Bash(docker images:*)",
+      "Bash(docker inspect:*)",
+      "Bash(docker logs:*)",
+      "Bash(docker network inspect:*)",
+      "Bash(docker network ls:*)",
+      "Bash(docker ps:*)",
+      "Bash(file:*)",
+      "Bash(gh issue list:*)",
+      "Bash(gh issue view:*)",
+      "Bash(gh pr checks:*)",
+      "Bash(gh pr diff:*)",
+      "Bash(gh pr list:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh repo view:*)",
+      "Bash(gh run list:*)",
+      "Bash(gh run logs:*)",
+      "Bash(gh run view:*)",
+      "Bash(git add:*)",
+      "Bash(git branch:*)",
+      "Bash(git commit:*)",
+      "Bash(git diff:*)",
+      "Bash(git fetch:*)",
+      "Bash(git grep:*)",
+      "Bash(git log:*)",
+      "Bash(git remote:*)",
+      "Bash(git rev-parse:*)",
+      "Bash(git show:*)",
+      "Bash(git stash list:*)",
+      "Bash(git status:*)",
+      "Bash(grep:*)",
+      "Bash(head:*)",
+      "Bash(ls:*)",
+      "Bash(mypy:*)",
+      "Bash(node --version:*)",
+      "Bash(pnpm build:*)",
+      "Bash(pnpm fix:*)",
+      "Bash(pnpm knip:*)",
+      "Bash(pnpm lint:*)",
+      "Bash(pnpm list:*)",
+      "Bash(pnpm test-ci:*)",
+      "Bash(pnpm test:*)",
+      "Bash(pnpm typecheck:*)",
+      "Bash(pnpm why:*)",
+      "Bash(pre-commit run:*)",
+      "Bash(pwd:*)",
+      "Bash(pytest:*)",
+      "Bash(python --version:*)",
+      "Bash(python3 --version:*)",
+      "Bash(stat:*)",
+      "Bash(tail:*)",
+      "Bash(tree:*)",
+      "Bash(tsc --version:*)",
+      "Bash(uv pip list:*)",
+      "Bash(uv tree:*)",
+      "Bash(wc:*)",
+      "WebFetch(domain:cli.github.com)",
+      "WebFetch(domain:develop.sentry.dev)",
+      "WebFetch(domain:docs.anthropic.com)",
+      "WebFetch(domain:docs.djangoproject.com)",
+      "WebFetch(domain:docs.docker.com)",
+      "WebFetch(domain:docs.github.com)",
+      "WebFetch(domain:docs.sentry.io)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:mcp.sentry.dev)",
+      "WebFetch(domain:modelcontextprotocol.io)",
+      "WebFetch(domain:npmjs.com)",
+      "WebFetch(domain:react.dev)"
+    ],
+    "deny": [
+      "Bash(git clean *)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(npm publish*)",
+      "Bash(pnpm publish*)",
+      "Read(.env)",
+      "Read(.env.local)",
+      "Read(.env.production)",
+      "Read(~/.aws/**)",
+      "Read(~/.config/gcloud/**)",
+      "Read(~/.config/gh/hosts.yml)",
+      "Read(~/.docker/config.json)",
+      "Read(~/.kube/config)",
+      "Read(~/.npmrc)",
+      "Read(~/.sentryclirc)",
+      "Read(~/.ssh/**)"
+    ],
+    "defaultMode": "auto"
+  },
+  "model": "opus[1m]",
+  "skillOverrides": {
+    "agents-md": "off",
+    "prompt-optimizer": "off"
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/direnv-load.sh"
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/dedupe-mcp.py"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/direnv-load.sh"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/require-draft-pr.sh"
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/check-package-manager.sh"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/lint.sh"
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/warn-home-path.sh"
+          }
+        ]
+      }
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "npx -y @owloops/claude-powerline@latest"
+  },
+  "enabledPlugins": {
+    "code-review@claude-plugins-official": true,
+    "playground@claude-plugins-official": true,
+    "pr-review-toolkit@claude-plugins-official": true,
+    "revdiff@revdiff": true,
+    "session-report@claude-plugins-official": false,
+    "skill-creator@claude-plugins-official": true,
+    "slack@claude-plugins-official": false,
+    "typescript-lsp@claude-plugins-official": true
+  },
+  "extraKnownMarketplaces": {
+    "claude-plugins-official": {
+      "source": {
+        "source": "github",
+        "repo": "anthropics/claude-plugins-official"
+      }
+    },
+    "revdiff": {
+      "source": {
+        "source": "github",
+        "repo": "umputun/revdiff"
+      }
+    }
+  },
+  "language": "ASD-STE100",
+  "effortLevel": "high",
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "effortLevel": "high"
+    }
+  },
+  "tui": "fullscreen",
+  "skipDangerousModePermissionPrompt": true,
+  "theme": "dark",
+  "editorMode": "normal",
+  "teammateMode": "in-process",
+  "agentPushNotifEnabled": true,
+  "skipAutoPermissionPrompt": true,
+  "autoMode": {
+    "allow": [
+      "$defaults",
+      "Self-Merge in Solo Repos: when the user asks to merge or land a PR in ryan953/* or in getsentry/vscode-sentry-routes-explorer, getsentry/vscode-flagpole-explorer, getsentry/repo-metrics and getsentry/sentry-refactor-tasks, merging it with `gh pr merge` (squash, merge or rebase, with or without `--auto`) and deleting its branch is allowed, also when the agent wrote the commits. Not covered: `--admin`, and every other getsentry repo, where a merge needs `gh pr merge --auto` and the user's request.",
+      "PR Follow-Up on Own PRs: on a PR in getsentry/* or ryan953/* that the user or the agent opened, posting replies to review comments and resolving review threads (with `gh pr comment`, `gh api` or `gh api graphql`) is allowed when the user asked to reply to or resolve those comments.",
+      "Auto-Fix on Own PRs: turning on the desktop app's PR monitor or Auto-fix (`set_monitor` with auto_fix) for a PR in getsentry/* or ryan953/* is allowed when the user's message asks for Auto-fix or asks to watch that PR."
+    ],
+    "environment": [
+      "$defaults",
+      "**ryan953/***: the user's own GitHub account. Its repos are solo projects with no reviewer. The user merges their own PRs (usually squash) and pushes to their own branches. Pushing to these repos is not exfiltration.",
+      "**getsentry/***: the GitHub org of the user's employer. The usual flow is a PR, a review, then fixes for review comments. Pushing to these repos is not exfiltration. Some getsentry repos are solo and work like ryan953/*: getsentry/vscode-sentry-routes-explorer, getsentry/vscode-flagpole-explorer, getsentry/repo-metrics and getsentry/sentry-refactor-tasks."
+    ]
+  }
+}

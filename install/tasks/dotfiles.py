@@ -8,8 +8,8 @@ from lib.files import exists, for_platform, list_files, read_if_exists, write_at
 from lib.generate import generate
 from lib.link import adopt, force_link, inspect, link
 from lib.platform import HOME, PLATFORM, ROOT, tilde
-from lib.shell import ask
-from lib.task import attention, describe, task
+from lib.shell import ask, output
+from lib.task import Skip, attention, describe, mode, task
 
 
 def entries(folder: str) -> list[tuple[Path, Path]]:
@@ -36,7 +36,13 @@ def link_templates():
     log.info(f"{linked} already linked, {new} newly linked, {conflicts} left alone")
 
 
-@task("configs")
+# Saved, so that a later clone of a work repo doesn't change what this host is
+@task("profile")
+def host_profile():
+    log.info(f"This host is: {output(t'{ROOT}/templates/bin/dotfiles-profile --init').strip()}")
+
+
+@task("configs", needs=["profile"])
 def generate_configs():
     # Remembers what we wrote, to tell our own output from an edit made since.
     state_file = HOME / ".local/state/dotfiles/generated.json"
@@ -44,9 +50,13 @@ def generate_configs():
     failures = []
     for source, dest in entries("generators"):
         try:
-            if saved := generate(source, dest, written):
+            # Claude saves its own changes in ~/.claude/settings.json. An hourly run
+            # must not undo them before claude-settings-drift can list them.
+            if saved := generate(source, dest, written, keep_edits=mode.update):
                 log.warn(f"Backed up: {tilde(saved)}")
             log.info(f"Generated: {tilde(dest)}")
+        except Skip as reason:
+            log.warn(f"Left alone, {reason}: {tilde(dest)}")
         except Exception as err:
             failures.append(tilde(dest))
             log.error(f"Kept the old {tilde(dest)}: {describe(err)}")

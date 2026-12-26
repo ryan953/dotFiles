@@ -88,8 +88,9 @@ SKILLS = [
     (git("umputun/revdiff", "master", "fd113ae02ef0e448330696ff117be56f2a1065b8"), ["plugins/codex/skills/revdiff"]),
 ]
 
-# The marketplace has no versions to pin.
-CLAUDE_PLUGINS = ["code-review", "playground", "pr-review-toolkit", "skill-creator", "typescript-lsp"]
+# Where a repo in SKILLS may already be checked out for editing, relative to ~. Its
+# skills are linked from there, so an edit is live before it is pushed.
+LOCAL_SKILLS = {"ryan953/skills": "code/skills"}
 
 # What older versions of this repo left in ~. The cleanup step reports the ones
 # that are still there, and never deletes anything. Add to these when removing

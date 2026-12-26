@@ -67,6 +67,20 @@ $ zinit update --all
 ```
 
 
+# Host profiles
+Each host has a profile: `work`, `personal` or `srv`. `templates/bin/dotfiles-profile` prints it.
+It reads `$DOTFILES_PROFILE`, then `~/.config/dotfiles/profile`, then guesses (Linux is `srv`; a Mac with `~/code/sentry` or `box` is `work`).
+To change it: `echo personal > ~/.config/dotfiles/profile`, then run `./install.sh generate agents`.
+
+The `generate` step writes these files for the profile:
+- `~/.claude/settings.json` from `claude/settings/*.json` (layers per profile are in `claude/build-settings.py`)
+- `~/.claude/CLAUDE.profile.md` from `claude/profiles/`, imported by `~/.claude/CLAUDE.md`
+
+The `agents` step then installs the plugins that `settings.json` turns on, and links the skills listed in `install/config.py`. Skills from `ryan953/skills` come from `~/code/skills` when it is cloned.
+
+The Claude app also writes to `~/.claude/settings.json`. Run `claude-settings-drift` to list those writes, copy the wanted ones into a layer, and run `./install.sh generate`. The hourly update leaves the file alone while it has such writes, so a change to `claude/` waits for that too.
+
+
 # Auto-pull
 
 `~/bin/dotfiles-pull` runs hourly and fast-forwards this repo to `main`. Then it runs
