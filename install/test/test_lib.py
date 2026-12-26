@@ -531,6 +531,49 @@ class BashHookTest(TempDirTest):
                 result = self.hook("require-draft-pr.sh", command)
                 self.assertEqual((result.returncode, result.stderr), (0, ""))
 
+    def test_stops_the_wrong_package_manager(self):
+        (self.dir / ".git").mkdir()
+        (self.dir / "package.json").write_text('{"packageManager": "pnpm@11.0.0"}')
+        old, new, nested = self.dir / "old", self.dir / "new", self.dir / "packages/a b"
+        for folder in (old, new, nested):
+            folder.mkdir(parents=True)
+        (old / "yarn.lock").touch()
+        (new / "package.json").write_text('{"packageManager": "bun@2.0.0"}')
+        (new / "package-lock.json").touch()
+
+        def check(command, cwd=self.dir):
+            return self.hook("check-package-manager.sh", command, cwd).stderr.partition(". ")[0]
+
+        pnpm = "This project uses pnpm, not "
+        for command, cwd, message in [
+            ("npm install", self.dir, pnpm + "npm"),
+            ("npm --silent i -D x", nested, pnpm + "npm"),
+            ("git pull && CI=1 yarn", self.dir, pnpm + "yarn"),
+            ("npm ci", new, "This project uses bun, not npm"),
+            ("cd old && pnpm add x", self.dir, "This project uses yarn, not pnpm"),
+            (f"npm --prefix {old} install", self.dir, "This project uses yarn, not npm"),
+            (f'cd "{old}"; bun add x', Path("/"), "This project uses yarn, not bun"),
+            ("pnpm install", self.dir, ""),
+            ("corepack pnpm add x", nested, ""),
+            ("cd old && yarn", self.dir, ""),
+            ("npm install -g x", self.dir, ""),
+            ("npm run build && npm view x", self.dir, ""),
+            ("yarn build", self.dir, ""),
+            ('cd "$(mktemp -d)" && npm install x', self.dir, ""),
+            ('git commit -m "use npm install"', self.dir, ""),
+        ]:
+            with self.subTest(command):
+                self.assertEqual(check(command, cwd), message)
+
+        # The project ends at the git root, and a new project has nothing to match
+        (old / ".git").mkdir()
+        (old / "yarn.lock").unlink()
+        self.assertEqual(check("npm install", old), "")
+        (old / "yarn.lock").touch()
+        (old / "package-lock.json").touch()
+        self.assertEqual(check("npm install", old), "")
+        self.assertEqual(check("pnpm install", old), "This project uses yarn or npm, not pnpm")
+
 
 if __name__ == "__main__":
     unittest.main()
