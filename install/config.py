@@ -145,3 +145,8 @@ REMOVED = [
     "bin/exa-linux-x86_64",
     "bin/repo-metrics",
 ]
+
+# Casks that were in the Brewfile. Reported when they are still installed.
+REMOVED_CASKS = [
+    "chromedriver",  # Homebrew disabled it: it fails the Gatekeeper check
+]
