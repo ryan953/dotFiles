@@ -6,7 +6,7 @@ Check claims against the code, docs or command output before you state them. Say
 
 Use the one the project already uses: the `packageManager` field in `package.json`, or the lockfile. The wrong one rewrites the lockfile or adds a second.
 
-For a new JavaScript project, use TypeScript, `pnpm` and the latest stable Node.
+For a new JavaScript project, use TypeScript 7, `pnpm` and the latest stable Node. In an existing one, keep the versions it pins.
 
 ## Writing
 
