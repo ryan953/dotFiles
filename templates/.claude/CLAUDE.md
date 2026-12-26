@@ -34,8 +34,6 @@ For a new JavaScript project, use TypeScript, `pnpm` and the latest stable Node.
 
 Prefer the LSP or `ast-grep` for finding and rewriting code: they match structure, and save reading whole files. Use Grep for text such as comments, strings and config, or when no LSP is available.
 
-After editing code, check LSP diagnostics and fix the errors. The `lint.sh` hook runs linters, not the type checker.
-
 ## Tests and React
 
 - Prefer integration tests to unit tests, and test what the user sees and does.
