@@ -2,6 +2,12 @@ Simplify output. Remove fluff.
 
 Verify before asserting answers.
 
+## Git Hosts
+- ryan953/* is my own account. I merge my own PRs there.
+- getsentry/* is my employer. PRs get a review first. In getsentry/sentry and getsentry/getsentry, merge only with `gh pr merge --auto`, and only when I ask.
+- These getsentry repos are solo, like ryan953/*: vscode-sentry-routes-explorer, vscode-flagpole-explorer, repo-metrics, sentry-refactor-tasks.
+- Before you discard uncommitted changes, make sure they are yours: other sessions share checkouts. Do not print secrets. Deny rules block some forms, but they match only the command text.
+
 ## Package Manager
 Detect from project: `package.json` → check `packageManager` field or lockfile (`pnpm-lock.yaml`, `yarn.lock`, `package-lock.json`)
 
