@@ -2,9 +2,9 @@ import argparse
 import sys
 
 from lib import log
-from lib.files import exists
+from lib.files import exists, lock
 from lib.platform import HOME, extend_path
-from lib.task import attention, closing, describe, run_steps, select
+from lib.task import attention, closing, describe, mode, run_steps, select, unattended
 from steps import STEPS
 from tasks.dotfiles import adopt_link, check_links, diff_link, force_link_to
 
@@ -17,6 +17,9 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("steps", nargs="*", metavar="step | step:task")
     parser.add_argument("--list", action="store_true", help="show the tasks in each step, without running them")
+    parser.add_argument(
+        "--update", action="store_true", help="leave out what needs sudo or a person. ~/bin/dotfiles-pull runs this hourly"
+    )
     link = parser.add_argument_group("options for link").add_mutually_exclusive_group()
     link.add_argument("--check", action="store_true", help="report files that aren't linked. Exits 1 if there are any")
     link.add_argument("--diff", metavar="FILE", help="compare a file in ~ with the repo's version")
@@ -42,12 +45,20 @@ def main() -> int:
         return force_link_to(args.force)
 
     selected = select(STEPS, args.steps)
+    if args.update:
+        mode.update = True
+        selected = unattended(selected)
     if args.list:
         for s in selected:
             print(s.name, *(f"  {s.name}:{t.name}" for t in s.tasks), sep="\n")
         return 0
 
-    results = run_steps(selected)
+    # Two runs at once would fight over brew's and git's own locks
+    with lock(HOME / ".local/state/dotfiles/install.lock", wait=not args.update) as locked:
+        if not locked:
+            log.info("Another install is running")
+            return 0
+        results = run_steps(selected)
     summarize(results)
     return 1 if any(r.status == "failed" for r in results) else 0
 

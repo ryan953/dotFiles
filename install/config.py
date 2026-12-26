@@ -12,14 +12,11 @@ ONLY = {
         ".config/ghostty/",
         ".config/revdiff/",
         ".claude/plugins/data/revdiff-revdiff/",
-        ".cursor/",
         ".ssh/config.darwin",
         "Library/",
         "bin/alacritty-hints",
         "bin/check-brew-drift.sh",
         "bin/gs",
-        "bin/repo-metrics-sentry-commits",
-        "bin/repo-metrics-sentry-prs",
     ],
     "linux": [".config/systemd/", "bin/inotify-consumers"],
 }
@@ -68,13 +65,11 @@ LINUX_BINARIES = [
 FNM = github("Schniz/fnm", "v1.39.0")
 FNM_ARCHIVE = "fnm-arm64.zip" if ARM else "fnm-linux.zip"
 
-REPO_METRICS = Binary("repo-metrics", github("ryan953/repo-metrics", "v0.2.0"), "repo-metrics-{tag}-aarch64-apple-darwin")
-
 ALACRITTY = github("alacritty/alacritty", "v0.16.1")
 
 GH_EXTENSIONS = [github("seachicken/gh-poi", "v0.18.8"), github("github/gh-stack", "v0.3.0")]
 
-# Skills for Claude Code, Cursor, Codex and OpenCode: a repo, and the folders in it
+# Skills for Claude Code, Codex and OpenCode: a repo, and the folders in it
 # to link. Other people's are pinned, because agents act on what they say.
 SKILLS = [
     (Repo("ryan953/skills"), ["skills/*"]),  # not pinned: follows main
@@ -127,20 +122,27 @@ REMOVED_LINKS = [
     "bin/alacritty-hint-open",
     "bin/alacritty-hints-dex-refresh",
     "bin/brave",
+    "bin/repo-metrics-sentry-commits",
+    "bin/repo-metrics-sentry-prs",
     "bin/task",
 ]
 
 # Files and folders that nothing here uses any more. Reported when they exist.
 REMOVED = [
     ".agents/replaced-skills",  # copies the skills task moved aside
+    ".agentsview",
     ".antigen",
     ".config/alacritty/alacritty.yml",
     ".config/alacritty/hints-dex.toml",
     ".config/alacritty/hints.toml",
+    ".cursor",  # held the links to hooks.json and mcp.json
     ".local/share/zinit/plugins/lukechilds---zsh-nvm",
     ".nvm",  # fnm replaced nvm and Volta
     ".volta",
     "Library/LaunchAgents/com.ryan953.alacritty-hints-dex.plist",
+    "Library/LaunchAgents/com.ryan953.repo-metrics.sentry-commits.plist",
+    "Library/LaunchAgents/com.ryan953.repo-metrics.sentry-prs.plist",
     "bin/exa",  # eza replaced it
     "bin/exa-linux-x86_64",
+    "bin/repo-metrics",
 ]

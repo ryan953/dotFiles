@@ -6,10 +6,11 @@ from lib.platform import HOME
 from lib.shell import ask, run, sudo
 from lib.task import Skip, task
 
-# Both run ~/bin/dotfiles-pull every hour.
+# Both run ~/bin/dotfiles-pull every hour. It can't reload the job it is running in.
+ATTENDED = "restarts the hourly job"
 
 
-@task("auto-pull", on="darwin", needs=["templates", "configs"])
+@task("auto-pull", on="darwin", needs=["templates", "configs"], attended=ATTENDED)
 def launchd():
     label = "com.ryan953.dotfiles.pull"
     domain = f"gui/{os.getuid()}"
@@ -18,7 +19,7 @@ def launchd():
     run(t"launchctl bootstrap {domain} {HOME}/Library/LaunchAgents/{label}.plist")
 
 
-@task("auto-pull", on="linux", needs=["templates", "configs"])
+@task("auto-pull", on="linux", needs=["templates", "configs"], attended=ATTENDED)
 def systemd():
     if not Path("/run/systemd/system").exists():
         raise Skip("systemd is not running")

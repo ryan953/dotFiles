@@ -1,3 +1,4 @@
+import json
 import re
 from pathlib import Path
 from subprocess import CalledProcessError
@@ -9,12 +10,12 @@ from lib.fetch import ensure_binary
 from lib.files import read_if_exists
 from lib.platform import ARM, HOME, ROOT, tilde
 from lib.shell import ask, has, output, require, run, sudo
-from lib.task import Skip, describe, task
+from lib.task import Skip, describe, mode, task
 
 # Linux
 
 
-@task("apt", on="linux")
+@task("apt", on="linux", attended="needs sudo")
 def apt():
     if not has("apt-get"):
         raise RuntimeError(f"only apt is supported. Install these yourself: {' '.join(config.APT_PACKAGES)}")
@@ -27,7 +28,7 @@ def apt():
     run(t"{sudo()} env DEBIAN_FRONTEND=noninteractive apt-get install -y {missing}")
 
 
-@task("locale", on="linux", needs=["apt"])
+@task("locale", on="linux", needs=["apt"], attended="needs sudo")
 def locale():
     if re.search(r"^en_US\.utf-?8$", ask(t"locale -a").stdout, re.IGNORECASE | re.MULTILINE):
         raise Skip("en_US.UTF-8 is there")
@@ -62,7 +63,7 @@ def fnm():
 # macOS
 
 
-@task("rosetta", on="darwin")
+@task("rosetta", on="darwin", attended="installs a part of macOS")
 def rosetta():
     if not ARM:
         raise Skip("not needed on Intel")
@@ -71,7 +72,7 @@ def rosetta():
     run(t"softwareupdate --install-rosetta --agree-to-license")
 
 
-@task("homebrew", on="darwin")
+@task("homebrew", on="darwin", attended="needs sudo")
 def homebrew():
     if has("brew"):
         raise Skip("already installed")
@@ -82,7 +83,7 @@ def homebrew():
 # prompts again. Touch ID turns those prompts into a touch without storing the
 # password anywhere. pam_reattach makes Touch ID work inside tmux, and
 # ignore_ssh falls back to the password over SSH.
-@task("touch-id", on="darwin", needs=["homebrew"])
+@task("touch-id", on="darwin", needs=["homebrew"], attended="needs sudo")
 def touch_id():
     file = Path("/etc/pam.d/sudo_local")
     reattach = Path(output(t"brew --prefix").strip(), "lib/pam/pam_reattach.so")
@@ -101,12 +102,33 @@ def touch_id():
     run(t"sudo chmod 444 {file}")
 
 
+def casks_to_leave() -> list[str]:
+    """The casks that an update skips.
+
+    Upgrading one replaces an app that may be open, and most apps update themselves.
+    Of the ones that are missing, some have an installer that asks for a password.
+    """
+    wanted = output(t"brew bundle list --cask --file {ROOT}/Brewfile").split()
+    installed = output(t"brew list --cask").split()
+    missing = [name for name in wanted if name.split("/")[-1] not in installed]
+    if not missing:
+        return wanted
+    info = json.loads(output(t"brew info --json=v2 --cask {missing}"))["casks"]
+    passwordless = {cask["token"] for cask in info if not asks_password(cask)}
+    return [name for name in wanted if name not in missing or name.split("/")[-1] not in passwordless]
+
+
+def asks_password(cask: dict) -> bool:
+    return any("pkg" in artifact or "installer" in artifact for artifact in cask["artifacts"])
+
+
 # It carries on after a package fails, and exits 1 at the end. So nothing below
 # needs this task: each one checks for the tool it uses instead.
 @task("brew-bundle", on="darwin", needs=["homebrew"])
 def brew_bundle():
+    skip = " ".join(casks_to_leave()) if mode.update else ""
     try:
-        run(t"brew bundle --file {ROOT}/Brewfile")
+        run(t"HOMEBREW_BUNDLE_CASK_SKIP={skip} brew bundle --file {ROOT}/Brewfile")
     except CalledProcessError:
         check = f"brew bundle check --verbose --file {tilde(ROOT)}/Brewfile"
         raise RuntimeError(f"some packages failed. To list them: {check}") from None
@@ -119,7 +141,7 @@ def brew_autoupdate():
     run(t"brew autoupdate start")
 
 
-@task("brew-drift", on="darwin", needs=["homebrew"])
+@task("brew-drift", on="darwin", needs=["homebrew"], attended="only reports")
 def brew_drift():
     run(t"{ROOT}/templates/bin/check-brew-drift.sh")
 
@@ -134,7 +156,7 @@ def docker_compose():
     run(t"ln -sfn {plugin} {plugins}/docker-compose")
 
 
-@task("alacritty", on="darwin")
+@task("alacritty", on="darwin", attended="replaces an app that may be open")
 def alacritty():
     app = "/Applications/Alacritty.app"
     version = config.ALACRITTY.version
@@ -164,13 +186,6 @@ def gh_extensions():
         if current is not None:
             run(t"gh extension remove {extension.name}")
         run(t"gh extension install {extension.repo} --pin {extension.ref}")
-
-
-@task("repo-metrics", on="darwin")
-def repo_metrics():
-    if not ARM:
-        raise Skip("no release build for Intel")
-    ensure_binary(config.REPO_METRICS, HOME / "bin")
 
 
 # Both

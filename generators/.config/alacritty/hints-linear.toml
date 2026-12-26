@@ -19,8 +19,9 @@ set -e
 # absolute, because Alacritty runs hint commands without a shell and without
 # expanding $HOME.
 #
-# With no workspace or no `linear` CLI this writes a header and no rules, which
-# leaves Linear ids as plain text and everything else untouched.
+# With no workspace this writes a header and no rules, which leaves Linear ids as
+# plain text and everything else untouched. When the teams can't be read, such as
+# without a network, it repeats the rules that are already there.
 #
 # Run now: ~/.dotFiles/generators/.config/alacritty/hints-linear.toml > ~/.config/alacritty/hints-linear.toml
 # Or re-run every generator: ~/.dotFiles/install.sh generate
@@ -47,7 +48,7 @@ elif ! command -v linear > /dev/null || ! command -v jq > /dev/null; then
 else
   teams="$(linear api 'query { viewer { teams(first: 250) { nodes { key } } } teams(first: 250) { nodes { key parent { key } } } }' 2>/dev/null || true)"
   if [ "$(jq -r '.data.teams.nodes | length' <<<"${teams:-{\}}" 2>/dev/null || echo 0)" -eq 0 ]; then
-    echo "$(basename "$0"): Linear returned no teams, writing no rules" >&2
+    echo "$(basename "$0"): Linear returned no teams, keeping any rules from before" >&2
     teams=""
   fi
 fi
@@ -57,6 +58,12 @@ opens="the Linear website"
 if [ -n "$ISSUE_URL" ]; then
   linear_args="$linear_args, \"--linear-url\", \"$ISSUE_URL\""
   opens="$ISSUE_URL"
+fi
+
+current="$HOME/.config/alacritty/hints-linear.toml"
+if [ -n "$workspace" ] && [ -z "$teams" ] && [ -s "$current" ]; then
+  cat "$current"
+  exit 0
 fi
 
 chain_re=""

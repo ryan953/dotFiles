@@ -9,7 +9,7 @@ from lib.generate import generate
 from lib.link import adopt, force_link, inspect, link
 from lib.platform import HOME, PLATFORM, ROOT, tilde
 from lib.shell import ask, output
-from lib.task import attention, describe, task
+from lib.task import Skip, attention, describe, mode, task
 
 
 def entries(folder: str) -> list[tuple[Path, Path]]:
@@ -50,9 +50,13 @@ def generate_configs():
     failures = []
     for source, dest in entries("generators"):
         try:
-            if saved := generate(source, dest, written):
+            # Claude saves its own changes in ~/.claude/settings.json. An hourly run
+            # must not undo them before claude-settings-drift can list them.
+            if saved := generate(source, dest, written, keep_edits=mode.update):
                 log.warn(f"Backed up: {tilde(saved)}")
             log.info(f"Generated: {tilde(dest)}")
+        except Skip as reason:
+            log.warn(f"Left alone, {reason}: {tilde(dest)}")
         except Exception as err:
             failures.append(tilde(dest))
             log.error(f"Kept the old {tilde(dest)}: {describe(err)}")

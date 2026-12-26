@@ -1,11 +1,10 @@
 import json
-from pathlib import Path
 
 import config
 from lib import log
 from lib.fetch import ensure_repo
 from lib.platform import HOME
-from lib.shell import has, run
+from lib.shell import has, output, run
 from lib.skills import link_skills, prune_skills
 from lib.task import Skip, describe, task
 
@@ -42,7 +41,7 @@ def skills():
         raise RuntimeError(f"could not get {', '.join(failures)}")
 
 
-@task("claude")
+@task("claude", attended="updates itself")
 def claude():
     if has("claude"):
         raise Skip("already installed, and it updates itself")
@@ -53,6 +52,8 @@ def claude():
 # marketplaces have no versions to pin.
 @task("claude-plugins", needs=["claude"])
 def claude_plugins():
+    if not has("claude"):
+        raise Skip("Claude Code is not installed yet")
     settings = json.loads((HOME / ".claude/settings.json").read_text())
     failures = []
 
@@ -64,11 +65,11 @@ def claude_plugins():
             log.error(f"{name}: {describe(err)}")
 
     for name, market in settings.get("extraKnownMarketplaces", {}).items():
-        source = market["source"]
-        where = source.get("repo") or str(Path(source["path"]).expanduser())
-        attempt(name, t"claude plugin marketplace add {where}")
-    for name, enabled in settings.get("enabledPlugins", {}).items():
-        if enabled:
-            attempt(name, t"claude plugin install {name}")
+        where = market["source"].get("repo") or market["source"]["path"]
+        attempt(name, t"claude plugin marketplace add {where} && claude plugin marketplace update {name}")
+    installed = {plugin["id"] for plugin in json.loads(output(t"claude plugin list --json"))}
+    # Installing also turns a plugin on, so leave out the ones that are turned off
+    for name in [name for name, enabled in settings.get("enabledPlugins", {}).items() if enabled]:
+        attempt(name, t"claude plugin {'update' if name in installed else 'install'} {name}")
     if failures:
         raise RuntimeError(f"could not install {', '.join(failures)}")

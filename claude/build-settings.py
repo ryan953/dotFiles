@@ -39,6 +39,11 @@ def build(profile):
     for layer in LAYERS[profile]:
         with open(os.path.join(ROOT, "settings", f"{layer}.json")) as f:
             settings = merge(settings, json.load(f))
+    # Claude rewrites these paths in full when it adds the marketplace. Writing them
+    # the same way keeps that from looking like an edit.
+    for market in settings.get("extraKnownMarketplaces", {}).values():
+        if "path" in market["source"]:
+            market["source"]["path"] = os.path.expanduser(market["source"]["path"])
     return settings
 
 

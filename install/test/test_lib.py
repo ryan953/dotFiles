@@ -7,7 +7,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from inspect import getsource
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "install"))
@@ -15,12 +17,13 @@ sys.path.insert(0, str(ROOT / "install"))
 import config
 from lib.cleanup import find_leftovers, removal_command
 from lib.fetch import ensure_repo
-from lib.files import for_platform, list_files
+from lib.files import for_platform, list_files, lock
 from lib.generate import generate
 from lib.link import adopt, force_link, inspect, link
 from lib.shell import ask, output, run
 from lib.skills import link_skills, prune_skills
-from lib.task import Skip, run_steps, select, step, task
+from lib.task import Skip, Task, run_steps, select, step, task, unattended
+from tasks import agents, cleanup, dotfiles, macos, packages, plugins, schedule
 
 
 def git(cwd, *args):
@@ -146,7 +149,13 @@ class LinkTest(TempDirTest):
         self.put("mine")
         self.dest.chmod(0o600)
         script("echo three")
+        with self.assertRaises(Skip):
+            generate(self.source, self.dest, written, keep_edits=True)
+        self.assertEqual(self.dest.read_text(), "mine")
         self.assertEqual(generate(self.source, self.dest, written).read_text(), "mine")
+        script("echo four")
+        self.assertIsNone(generate(self.source, self.dest, written, keep_edits=True))
+        self.assertEqual(self.dest.read_text(), "four\n")
 
 
 class SkillsTest(TempDirTest):
@@ -246,6 +255,41 @@ class TaskTest(unittest.TestCase):
             select(steps, ["a:nope"])
 
 
+class UpdateTest(TempDirTest):
+    def test_leaves_out_attended_tasks_and_empty_steps(self):
+        free, person = task("free")(print), task("person", attended="needs sudo")(print)
+        steps = unattended([step("a", "", [free, person]), step("b", "", [person])])
+        self.assertEqual([(s.name, [t.name for t in s.tasks]) for s in steps], [("a", ["free"])])
+
+    def test_no_task_that_uses_sudo_runs_by_itself(self):
+        modules = [agents, cleanup, dotfiles, macos, packages, plugins, schedule]
+        tasks = [t for m in modules for t in vars(m).values() if isinstance(t, Task)]
+        self.assertGreater(len(tasks), 20)
+        by_itself = [t.name for t in tasks if not t.attended and "sudo" in getsource(t.run)]
+        self.assertEqual(by_itself, [])
+
+    def test_an_update_leaves_casks_that_are_installed_or_ask_for_a_password(self):
+        casks = {"zoom": "pkg", "gcloud-cli": "installer", "boop": "app", "font": "font"}
+        info = {"casks": [{"token": n, "artifacts": [{"zap": []}, {kind: []}]} for n, kind in casks.items()]}
+        brew = self.dir / "brew"
+        brew.write_text(
+            "#!/bin/sh\ncase \"$1\" in\n"
+            "bundle) printf '%s\\n' slack zoom gcloud-cli boop tap/x/font ;;\n"
+            "list) echo slack ;;\n"
+            f"info) echo '{json.dumps(info)}' ;;\nesac\n"
+        )
+        brew.chmod(0o755)
+        with patch.dict(os.environ, PATH=f"{self.dir}:{os.environ['PATH']}"):
+            self.assertEqual(packages.casks_to_leave(), ["slack", "zoom", "gcloud-cli"])
+
+    def test_only_one_run_at_a_time(self):
+        file = self.dir / "state/lock"
+        with lock(file, wait=False) as first, lock(file, wait=False) as second:
+            self.assertEqual((first, second), (True, False))
+        with lock(file, wait=False) as again:
+            self.assertTrue(again)
+
+
 class ConfigTest(unittest.TestCase):
     def test_for_platform_drops_only_the_other_os(self):
         only = {"darwin": ["Library/", "bin/gs"], "linux": ["bin/inotify"]}
@@ -283,6 +327,7 @@ class ClaudeSettingsTest(unittest.TestCase):
     def test_work_and_mac_settings_stay_on_their_hosts(self):
         self.assertIn("box@box", self.build("work")["enabledPlugins"])
         self.assertNotIn("box@box", self.build("personal")["enabledPlugins"])
+        self.assertNotIn("~", self.build("work")["extraKnownMarketplaces"]["box"]["source"]["path"])
         self.assertIn("Notification", self.build("work")["hooks"])
         self.assertNotIn("Notification", self.build("srv")["hooks"])
 
@@ -316,9 +361,15 @@ class GitTest(TempDirTest):
         origin, clone = self.dir / "origin", self.dir / "clone"
         (origin / "templates/bin").mkdir(parents=True)
         shutil.copy(ROOT / "templates/bin/dotfiles-pull", origin / "templates/bin/dotfiles-pull")
-        (origin / "install.sh").write_text('#!/bin/sh\necho "installed $*"\n')
+        (origin / "install.sh").write_text('#!/bin/sh\necho "$*" >> "$HOME/runs"\necho "✘ broken"\n[ ! -e "$HOME/fail" ]\n')
         (origin / "install.sh").chmod(0o755)
         rc = clone / "rc"
+        home = self.dir / "home"
+        home.mkdir()
+        env = {**os.environ, "HOME": str(home)}
+
+        def updates():
+            return (home / "runs").read_text().splitlines()
 
         def publish(content):
             (origin / "rc").write_text(content)
@@ -326,7 +377,7 @@ class GitTest(TempDirTest):
             git(origin, "commit", "-q", "-m", content)
 
         def pull():
-            return subprocess.run([self.dir / "pull"], check=True, capture_output=True, text=True).stdout
+            return subprocess.run([self.dir / "pull"], check=True, capture_output=True, text=True, env=env).stdout
 
         git(self.dir, "init", "-q", "-b", "main", origin)
         publish("one")
@@ -334,14 +385,23 @@ class GitTest(TempDirTest):
         (self.dir / "pull").symlink_to(clone / "templates/bin/dotfiles-pull")  # as in ~/bin
 
         self.assertEqual(pull(), "")
+        self.assertEqual(updates(), ["--update"])  # also without new commits
         publish("two")
-        self.assertRegex(pull(), r"two\ninstalled link\n$")
+        self.assertRegex(pull(), r"two\n$")
+        self.assertEqual(len(updates()), 2)
         self.assertEqual(rc.read_text(), "two")
 
         (clone / "other").write_text("unrelated work")
         publish("three")
         pull()
         self.assertEqual(rc.read_text(), "three")
+
+        (home / "fail").touch()
+        with self.assertRaises(subprocess.CalledProcessError) as failed:
+            pull()
+        self.assertIn("✘ broken", failed.exception.stdout)
+        (home / "fail").unlink()
+        ran = len(updates())
 
         rc.write_text("mine")
         publish("four")
@@ -352,6 +412,7 @@ class GitTest(TempDirTest):
 
         git(clone, "checkout", "-q", "-b", "topic")
         self.assertIn("is on topic", pull())
+        self.assertEqual(len(updates()), ran)  # not with local work in the way
         self.assertEqual(rc.read_text(), "mine")
 
 

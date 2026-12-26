@@ -67,7 +67,7 @@ main() {
   # --- Gather all data upfront ---
 
   # Let brew evaluate the Brewfile instead of grepping it: entries can be
-  # generated in Ruby (the personal taps block) and never appear literally.
+  # generated in Ruby and never appear literally.
   local brewfile_brews_raw brewfile_casks brewfile_taps
   brewfile_brews_raw=$(brew bundle list --file="$BREWFILE" --formula)
   brewfile_casks=$(brew bundle list --file="$BREWFILE" --cask)

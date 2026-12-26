@@ -4,7 +4,7 @@
 # Run now: systemctl --user start dotfiles-pull
 # Log:     journalctl --user -u dotfiles-pull
 [Unit]
-Description=Pull ~/.dotFiles
+Description=Pull ~/.dotFiles and update what it installs
 
 [Service]
 Type=oneshot
