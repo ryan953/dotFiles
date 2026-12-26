@@ -4,6 +4,8 @@ Check claims against the code, docs or command output before you state them. Say
 
 Build only what the task needs. Before you add a fallback, a setting or a check, see whether something already covers it, and whether the case can really happen.
 
+Don't hard-code machine-specific paths such as `/Users/<name>` in code, config or docs. Use `$HOME`, `~` or a path relative to the project, so they work on every machine.
+
 Keep instruction files such as `CLAUDE.md` and skills short. Leave out what Claude already knows or a tool already does.
 
 ## Package Manager
@@ -21,6 +23,7 @@ For a new JavaScript project, use `pnpm` and the latest stable Node.
 ## PRs
 
 - Open a separate PR for each independent change. The steps of one feature can share a PR.
+- Commit and push as you go, but open PRs as drafts, so I can review them first.
 - In the description, say why the change is needed, and give an overview of how it gets there.
 - Explain design choices that aren't obvious. If an obvious approach wasn't chosen, say why.
 - Describe each PR as an independent change against the base branch, even when it was split out of a larger PR. The smaller one is what gets reviewed, and it is often better scoped.
