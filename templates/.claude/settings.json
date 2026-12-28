@@ -43,6 +43,7 @@
       "Bash(git fetch:*)",
       "Bash(git grep:*)",
       "Bash(git log:*)",
+      "Bash(git ls-tree:*)",
       "Bash(git remote:*)",
       "Bash(git rev-parse:*)",
       "Bash(git show:*)",
