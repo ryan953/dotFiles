@@ -119,12 +119,17 @@ FZ_HISTORY_CD_CMD=zshz
 ### SSH Socket {{{
 
 # Predictable SSH authentication socket location.
-SOCK="/tmp/ssh-agent-$USER-screen"
-if test $SSH_AUTH_SOCK && [ $SSH_AUTH_SOCK != $SOCK ]; then
-  rm -f /tmp/ssh-agent-$USER-screen
-  ln -sf $SSH_AUTH_SOCK $SOCK
-  export SSH_AUTH_SOCK=$SOCK
-fi
+# SOCK="/tmp/ssh-agent-$USER-screen"
+# if test $SSH_AUTH_SOCK && [ $SSH_AUTH_SOCK != $SOCK ]; then
+#   rm -f /tmp/ssh-agent-$USER-screen
+#   ln -sf $SSH_AUTH_SOCK $SOCK
+#   export SSH_AUTH_SOCK=$SOCK
+# fi
+
+# Bitwarden SSH agent socket location.
+# https://bitwarden.com/help/ssh-agent/#tab-macos-.dmg-6VN1DmoAVFvm7ZWD95curS
+export SSH_AUTH_SOCK=/Users/$USERNAME/.bitwarden-ssh-agent.sock
+
 
 # }}}
 
