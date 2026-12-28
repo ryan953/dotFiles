@@ -1,7 +1,4 @@
 {
-  "env": {
-    "CLAUDE_CODE_PLUGIN_DIRS": "~/.claude/mods"
-  },
   "enabledPlugins": {
     "box@box": true,
     "notion@claude-plugins-official": true,
