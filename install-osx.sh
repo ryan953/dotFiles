@@ -17,7 +17,9 @@ while true; do sudo -n true; sleep 60; kill -0 "$$" || exit; done 2>/dev/null &
 
 # iCloud {{{
 
-ln -sf "${HOME}/Library/Mobile Documents/com~apple~CloudDocs" "${HOME}/iCloud Drive"
+# -n replaces the link on a re-run. Without it, ln follows the existing link and
+# puts a second one inside iCloud Drive.
+ln -sfn "${HOME}/Library/Mobile Documents/com~apple~CloudDocs" "${HOME}/iCloud Drive"
 
 # }}}
 

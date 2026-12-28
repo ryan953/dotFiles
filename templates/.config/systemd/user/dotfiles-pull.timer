@@ -1,0 +1,13 @@
+# Enable:  ./install.sh link schedule
+# Disable: systemctl --user disable --now dotfiles-pull.timer
+[Unit]
+Description=Pull ~/.dotFiles every hour
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=10m
+# Catch up after being off
+Persistent=true
+
+[Install]
+WantedBy=timers.target

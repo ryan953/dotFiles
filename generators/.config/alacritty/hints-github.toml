@@ -11,7 +11,7 @@ set -e
 # to the opener has to be written out in full, per machine.
 #
 # Run now: ~/.dotFiles/generators/.config/alacritty/hints-github.toml > ~/.config/alacritty/hints-github.toml
-# Or re-run every generator: ~/.dotFiles/install-zsh.sh
+# Or re-run every generator: ~/.dotFiles/install.sh generate
 
 opener="$HOME/bin/alacritty-hints"
 

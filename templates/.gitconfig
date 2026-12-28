@@ -58,7 +58,11 @@
   # minus-emph-style = normal auto
 
 [merge]
-  conflictstyle = zdiff3
+  conflictstyle = diff3 # works in every version
+
+# Switches to zdiff3 when this git has it. After [merge], so that it wins
+[include]
+  path = ~/.gitconfig.generated
 
 [branch]
   # rebase during `git pull` instead of making merge commits

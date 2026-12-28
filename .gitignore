@@ -1,3 +1,4 @@
 *.local.json
 *.env.local
 .claude/worktrees/
+__pycache__/

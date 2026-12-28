@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Fast-forwards the dotfiles checkout to GitHub's main, then updates everything
+# that needs neither sudo nor a person: links, packages, plugins and skills.
+# Runs hourly: from launchd on macOS, from a systemd user timer on Linux.
+#
+# It never stashes, merges or overwrites. When local work is in the way it leaves
+# everything as it is and exits 1, and the prompt shows how far behind we are.
+# Run ./install.sh yourself for the rest. `./install.sh --list --update` shows what
+# this runs. The output of the last update is in ~/.local/state/dotfiles/update.log.
+#
+# Each run is reported to Sentry Crons when ~/.config/dotfiles/sentry-dsn exists. All
+# machines share one monitor, and each is its own environment there, named after the host.
+set -euo pipefail
+
+checkin_id=""
+result=error
+
+# Tells Sentry that this run is in_progress, ok or error. Never fails the run: a machine
+# that is offline has nothing to report to. The monitor is created by the first check-in,
+# and every check-in sets its schedule:
+# - Laptops sleep, so silence is only a missed run after 2 days (interval + margin, in
+#   minutes), and a run that slept halfway has a day to finish (max_runtime)
+# - An issue takes 2 bad runs in a row, because the first run after a wake can be
+#   before the network is up. Silence gets there after 3 days
+check_in () {
+  local dsn host
+  dsn="$(cat "$HOME/.config/dotfiles/sentry-dsn" 2> /dev/null || true)"
+  [ -n "$dsn" ] || return 0
+  if [[ ! "$dsn" =~ ^https://([a-z0-9]+)@([a-zA-Z0-9.:-]+)/([0-9]+)$ ]]; then
+    echo "Not reporting to Sentry: ~/.config/dotfiles/sentry-dsn is not a DSN"
+    return 0
+  fi
+  # On macOS the network can change the name that uname prints
+  host="$(scutil --get LocalHostName 2> /dev/null || uname -n | cut -d. -f1)"
+  curl -fsS --max-time 20 -o /dev/null -H "Content-Type: application/json" -d '{
+    "check_in_id": "'"$checkin_id"'",
+    "status": "'"$1"'",
+    "environment": "'"$host"'",
+    "monitor_config": {
+      "schedule": {"type": "interval", "value": 1, "unit": "day"},
+      "checkin_margin": 1440,
+      "max_runtime": 1440,
+      "failure_issue_threshold": 2,
+      "recovery_threshold": 1
+    }
+  }' "https://${BASH_REMATCH[2]}/api/${BASH_REMATCH[3]}/cron/dotfiles-update/${BASH_REMATCH[1]}/" \
+    || echo "Could not report to Sentry"
+}
+
+main () {
+  # launchd and systemd start us with a bare PATH
+  export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+  export GIT_TERMINAL_PROMPT=0
+
+  checkin_id="$(cat /proc/sys/kernel/random/uuid 2> /dev/null || uuidgen)"
+  check_in in_progress
+  trap 'check_in "$result"' EXIT
+
+  local root branch url before log
+  root="$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)"
+  cd "$root"
+
+  # The repo is public, so fetch over https: no ssh key to unlock in the background
+  url="$(git remote get-url origin | sed -E 's#^(ssh://)?git@github\.com[:/]#https://github.com/#')"
+  git fetch --quiet "$url" "+refs/heads/main:refs/remotes/origin/main"
+
+  branch="$(git symbolic-ref --quiet --short HEAD || echo "a detached HEAD")"
+  if [ "$branch" != "main" ]; then
+    echo "Not pulling: $root is on $branch"
+    return
+  fi
+
+  before="$(git rev-parse HEAD)"
+  git merge --quiet --ff-only refs/remotes/origin/main
+  if [ "$(git rev-parse HEAD)" != "$before" ]; then
+    echo "$(date '+%Y-%m-%d %H:%M') Pulled $root"
+    git --no-pager log --oneline "$before..HEAD"
+  fi
+
+  # Also without new commits: skills and vim plugins follow their own repos
+  log="$HOME/.local/state/dotfiles/update.log"
+  mkdir -p "$(dirname "$log")"
+  if ! "$root/install.sh" --update > "$log" 2>&1 < /dev/null; then
+    echo "$(date '+%Y-%m-%d %H:%M') The update failed. See $log"
+    grep '✘ [a-z]' "$log" || tail -n 5 "$log"
+    return 1
+  fi
+}
+
+main "$@"; result=ok

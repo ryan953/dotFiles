@@ -10,23 +10,18 @@ if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]
   source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
 fi
 
+# A shell started inside a direnv project (a tmux pane, `zsh`) inherits its PATH,
+# and direnv then sees nothing to load. The PATH changes below would put other
+# tools ahead of the project's, so unload it here and let the hook load it again.
+if [[ -n "$DIRENV_DIR" ]] && command -v direnv > /dev/null; then
+  eval "$(cd / && command direnv export zsh 2> /dev/null)"
+fi
+
 # See the path with:
 echo_path () {
   echo $PATH  | tr ':' '\n'
 }
 export PATH=$HOME/bin:$HOME/.local/bin:$HOME/go/bin:$PATH
-
-if command -v brew > /dev/null; then
-  alias ctags="$(brew --prefix)/bin/ctags"
-fi
-
-# NVM env vars must be set before zsh-nvm plugin is loaded
-# https://github.com/lukechilds/zsh-nvm
-export NVM_AUTO_LOAD=true
-export NVM_AUTO_USE=true
-export NVM_COMPLETION=true
-export NVM_LAZY_LOAD=true
-export NVM_DIR="$HOME/.nvm"
 
 export EDITOR=$(command -v vim)
 export VISUAL=$(command -v vim)
@@ -48,6 +43,11 @@ bindkey '^[[B' down-line-or-search # down arrow
 export TIME_STYLE=long-iso
 alias cat='bat'
 
+if [[ "$(uname)" == Darwin ]]; then
+  alias ls='ls -G'
+else
+  alias ls='ls --color=auto'
+fi
 alias ll='eza -l --group --git'
 alias la='eza -l --group --git --all'
 alias tree='eza -l --group --git --all --tree --level=2'
@@ -105,11 +105,14 @@ export FZF_ALT_C_OPTS="$FZF_PREVIEW $FZF_LAYOUT $FZF_OPTS"
 # Via: https://medium.com/better-programming/boost-your-command-line-productivity-with-fuzzy-finder-985aa162ba5d
 
 # like normal z when used with arguments but displays an fzf prompt when used without.
+# The z and fz plugins each alias z when they load, so fz's atload below removes that.
 unalias z 2> /dev/null
 z() {
-  [ $# -gt 0 ] && _z "$*" && return
-  cd "$(_z -l 2>&1 | fzf --height 40% --nth 2.. --inline-info +s --tac --query "${*##-* }" | sed 's/^[0-9,.]* *//')"
+  [ $# -gt 0 ] && zshz "$*" && return
+  cd "$(zshz -l 2>&1 | fzf --height 40% --nth 2.. --inline-info +s --tac --query "${*##-* }" | sed 's/^[0-9,.]* *//')"
 }
+# fz completes `z <Tab>` with this. It expects _z, but Oh-My-Zsh's z plugin has zshz.
+FZ_HISTORY_CD_CMD=zshz
 
 # }}}
 
@@ -121,15 +124,6 @@ if test $SSH_AUTH_SOCK && [ $SSH_AUTH_SOCK != $SOCK ]; then
   rm -f /tmp/ssh-agent-$USER-screen
   ln -sf $SSH_AUTH_SOCK $SOCK
   export SSH_AUTH_SOCK=$SOCK
-fi
-
-# }}}
-
-### Volta {{{
-
-if [ -d "$HOME/.volta" ]; then
-  export VOLTA_HOME="$HOME/.volta"
-  export PATH="$VOLTA_HOME/bin:$PATH"
 fi
 
 # }}}
@@ -161,6 +155,17 @@ esac
 
 # }}}
 
+### fnm (Node versions) {{{
+
+# Must load after Homebrew, so fnm's node comes before Homebrew's in PATH, and
+# before the direnv hook, so a project's own node comes before both.
+if command -v fnm > /dev/null; then
+  # No input or output here: either would break the p10k instant prompt. If a
+  # project's version isn't installed, the default is used until the next `cd`.
+  eval "$(fnm env --use-on-cd --version-file-strategy=recursive --shell zsh < /dev/null 2> /dev/null)"
+fi
+
+# }}}
 
 ### Direnv {{{
 
@@ -238,8 +243,7 @@ zinit wait lucid for \
 
 # Other plugins (turbo mode)
 zinit wait lucid for \
-  changyuheng/fz \
-  lukechilds/zsh-nvm \
+  atload"unalias z" changyuheng/fz \
   lukechilds/zsh-better-npm-completion
 
 # Completions - load in turbo mode and replay
@@ -265,7 +269,8 @@ zinit wait lucid for \
 # Override the generated .p10k.zsh file
 [[ -f ~/.p10k.overrides.zsh ]] && source ~/.p10k.overrides.zsh
 
-[[ -f "${XDG_CONFIG_HOME:-$HOME/.config}"/fzf/fzf.zsh ]] && source "${XDG_CONFIG_HOME:-$HOME/.config}"/fzf/fzf.zsh
+# Written by fzf's own installer. Adds fzf to PATH, and Ctrl-R, Ctrl-T and Alt-C.
+[[ -f ~/.fzf.zsh ]] && source ~/.fzf.zsh
 
 # }}}
 

@@ -1,4 +1,8 @@
 () {
+  # The checkout this file is linked from
+  typeset -g RYANS_DOTFILES=${${(%):-%x}:A:h:h}
+  [[ -e $RYANS_DOTFILES/.git ]] || RYANS_DOTFILES=$HOME/.dotFiles
+
   # Formatter for Git status.
   #
   # You can edit the function to customize how Git status looks.
@@ -59,8 +63,38 @@
   function prompt_arch() {
     p10k segment -f 208 -t "$(arch)"
   }
+
+  # Shows when the dotfiles need attention, from any directory. Hidden when they
+  # are committed, pushed and up to date.
+  #
+  #   !2  changed files      ⇡1  commits to push
+  #   ?1  untracked files    ⇣3  commits bin/dotfiles-pull couldn't pull
+  #
+  # The branch is named when it isn't main, because nothing is pulled then.
+  function prompt_dotfiles() {
+    emulate -L zsh
+    local line res
+    local -i changed untracked ahead behind
+    # No optional locks: this must never get in the way of a commit or a pull
+    for line in ${(f)"$(command git --no-optional-locks -C $RYANS_DOTFILES status --porcelain=v2 --branch 2>/dev/null)"}; do
+      case $line in
+        '# branch.head main') ;;
+        '# branch.head '*) res+=" ${${line#\# branch.head }//\%/%%}" ;;
+        '# branch.ab '*) ahead=${${line#*+}% *} behind=${line##*-} ;;
+        '#'*) ;;
+        '?'*) untracked+=1 ;;
+        *) changed+=1 ;;
+      esac
+    done
+    (( changed )) && res+=" !$changed"
+    (( untracked )) && res+=" ?$untracked"
+    (( ahead )) && res+=" ⇡$ahead"
+    (( behind )) && res+=" ⇣$behind"
+    [[ -n $res ]] && p10k segment -f 178 -t "dotfiles$res"
+  }
+
   typeset -g POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS=(
-    "$POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS[@]" arch
+    "$POWERLEVEL9K_RIGHT_PROMPT_ELEMENTS[@]" arch dotfiles
   )
 
   (( ! $+functions[p10k] )) || p10k reload
