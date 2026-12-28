@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from getpass import getuser
 from inspect import getsource
 from pathlib import Path
 from unittest.mock import patch
@@ -149,7 +150,13 @@ class LinkTest(TempDirTest):
         self.put("mine")
         self.dest.chmod(0o600)
         script("echo three")
+        with self.assertRaises(Skip):
+            generate(self.source, self.dest, written, keep_edits=True)
+        self.assertEqual(self.dest.read_text(), "mine")
         self.assertEqual(generate(self.source, self.dest, written).read_text(), "mine")
+        script("echo four")
+        self.assertIsNone(generate(self.source, self.dest, written, keep_edits=True))
+        self.assertEqual(self.dest.read_text(), "four\n")
 
 
 class SkillsTest(TempDirTest):
@@ -373,6 +380,36 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(count((ROOT / "install.sh").read_text(), managers[-1]["matchStrings"]), 1)
 
 
+class ClaudeSettingsTest(unittest.TestCase):
+    def build(self, profile):
+        command = [sys.executable, ROOT / "claude/build-settings.py", "--profile", profile]
+        return json.loads(subprocess.run(command, check=True, capture_output=True, text=True).stdout)
+
+    def test_every_profile_keeps_the_permissions_and_auto_mode_defaults(self):
+        base = json.loads((ROOT / "claude/settings/base.json").read_text())
+        for profile in ("work", "personal", "srv", "srv-claude"):
+            settings = self.build(profile)
+            self.assertEqual(settings["permissions"], base["permissions"])
+            for name, rules in settings["autoMode"].items():
+                if isinstance(rules, list):
+                    self.assertEqual(rules[0], "$defaults", f"{profile} {name}")
+
+    def test_the_container_names_its_own_profile(self):
+        with tempfile.TemporaryDirectory() as config_home:
+            env = {**os.environ, "DOTFILES_PROFILE": "srv-claude", "XDG_CONFIG_HOME": config_home}
+            command = [ROOT / "templates/bin/dotfiles-profile", "--init"]
+            result = subprocess.run(command, check=True, capture_output=True, text=True, env=env)
+            self.assertEqual(result.stdout, "srv-claude\n")
+            self.assertEqual(os.listdir(config_home), [])
+
+    def test_work_and_mac_settings_stay_on_their_hosts(self):
+        self.assertIn("box@box", self.build("work")["enabledPlugins"])
+        self.assertNotIn("box@box", self.build("personal")["enabledPlugins"])
+        self.assertNotIn("~", self.build("work")["extraKnownMarketplaces"]["box"]["source"]["path"])
+        self.assertIn("Notification", self.build("work")["hooks"])
+        self.assertNotIn("Notification", self.build("srv")["hooks"])
+
+
 class LintHookTest(TempDirTest):
     """The hook that lints what Claude edits. Claude sees stderr, and only on exit 2."""
 
@@ -425,6 +462,8 @@ class HomePathHookTest(TempDirTest):
         git(self.dir, "init", "-q")
         self.assertIn("adds /Users/jo.b,", self.edit("a.sh", content="cd /Users/jo.b/code"))
         self.assertIn("adds /home/jo.b,", self.edit("a.sh", old_string="x", new_string='"/home/jo.b"'))
+        user = getuser()
+        self.assertIn(f"adds /home/{user},", self.edit("a.sh", content=f"cd /home/{user}/code"))
         self.assertIn("adds", self.edit("a.sh", {"originalFile": "x"}, content="/Users/jo.b"))
 
     def test_ignores_the_rest(self):
@@ -521,6 +560,65 @@ class GitTest(TempDirTest):
         self.assertIn("is on topic", pull())
         self.assertEqual(len(updates()), ran)  # not with local work in the way
         self.assertEqual(rc.read_text(), "mine")
+
+    def test_dotfiles_pull_checks_in_with_sentry(self):
+        origin, clone, home = self.dir / "origin", self.dir / "clone", self.dir / "home"
+        (origin / "templates/bin").mkdir(parents=True)
+        shutil.copy(ROOT / "templates/bin/dotfiles-pull", origin / "templates/bin/dotfiles-pull")
+        (origin / "install.sh").write_text('#!/bin/sh\n[ ! -e "$HOME/fail" ]\n')
+        (origin / "install.sh").chmod(0o755)
+        git(self.dir, "init", "-q", "-b", "main", origin)
+        git(origin, "add", "-A")
+        git(origin, "commit", "-q", "-m", "one")
+        git(self.dir, "clone", "-q", origin, clone)
+
+        bin = home / ".local/bin"  # first in the PATH that the script sets
+        bin.mkdir(parents=True)
+        for name, script in {
+            "curl": '[ ! -e "$HOME/offline" ] || exit 6\nfor arg; do printf "%s\\0" "$arg"; done >> "$HOME/sent"\n',
+            "scutil": "echo my-mac\n",
+        }.items():
+            (bin / name).write_text("#!/bin/sh\n" + script)
+            (bin / name).chmod(0o755)
+        dsn, sent = home / ".config/dotfiles/sentry-dsn", home / "sent"
+        dsn.parent.mkdir(parents=True)
+
+        def pull(ok):
+            """Runs it, and returns the check-ins it sent and what it printed."""
+            sent.unlink(missing_ok=True)
+            env = {**os.environ, "HOME": str(home)}
+            done = subprocess.run([clone / "templates/bin/dotfiles-pull"], capture_output=True, text=True, env=env)
+            self.assertEqual(done.returncode == 0, ok, done.stderr)
+            args = sent.read_text().split("\0") if sent.exists() else []
+            for url in [arg for arg in args if arg.startswith("https:")]:
+                self.assertEqual(url, "https://o1.ingest.us.sentry.io/api/42/cron/dotfiles-update/abc123/")
+            return [json.loads(arg) for arg in args if arg.startswith("{")], done.stdout
+
+        self.assertEqual(pull(ok=True), ([], ""))  # no DSN on this machine
+        dsn.write_text("nonsense\n")
+        sends, printed = pull(ok=True)
+        self.assertEqual(sends, [])
+        self.assertIn("not a DSN", printed)
+
+        dsn.write_text("https://abc123@o1.ingest.us.sentry.io/42\n")
+        [start, end], _ = pull(ok=True)
+        self.assertEqual((start["status"], end["status"]), ("in_progress", "ok"))
+        self.assertEqual((start["environment"], end["environment"]), ("my-mac", "my-mac"))
+        self.assertEqual(start["check_in_id"], end["check_in_id"])
+        self.assertRegex(start["check_in_id"], r"^[0-9a-fA-F-]{36}$")
+        self.assertIn("schedule", start["monitor_config"])
+        [again, _], _ = pull(ok=True)
+        self.assertNotEqual(again["check_in_id"], start["check_in_id"])
+
+        (home / "offline").touch()
+        self.assertIn("Could not report", pull(ok=True)[1])
+        (home / "offline").unlink()
+
+        (home / "fail").touch()
+        self.assertEqual(pull(ok=False)[0][-1]["status"], "error")
+        (home / "fail").unlink()
+        origin.rename(self.dir / "moved")
+        self.assertEqual(pull(ok=False)[0][-1]["status"], "error")  # can't fetch
 
 
 class BashHookTest(TempDirTest):

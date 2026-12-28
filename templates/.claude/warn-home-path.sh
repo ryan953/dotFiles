@@ -17,9 +17,10 @@ git -C "$(dirname "$FILE")" check-ignore -q "$FILE" 2> /dev/null || status=$?
 [[ $status == 1 ]] || exit 0
 
 # Compares with the old text, so a path that was already there is not reported again
-ADDED=$(jq -r --arg home "$HOME" '
-  ($home | split("/") | last) as $user
-  | ([$home, "/Users/\($user)", "/home/\($user)"] | unique
+# A container can have a home folder that isn't named after the user
+ADDED=$(jq -r --arg home "$HOME" --arg user "$(id -un)" '
+  ($home | split("/") | last) as $name
+  | ([$home, ("/Users/", "/home/") + ($name, $user)] | unique
     | map(gsub("(?<c>[^\\w/])"; "\\\(.c)")) | join("|")) as $paths
   | def found: [strings | match("(\($paths))(?![\\w.-])"; "g").string];
     ((.tool_input.content // .tool_input.new_string) | found) as $new
