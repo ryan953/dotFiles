@@ -28,13 +28,13 @@
 [init]
   defaultBranch = main
 
-# Where to get credentials for HTTPS GitHub operations
+# Where to get credentials for HTTPS GitHub operations. Mac apps start without Homebrew in PATH
 [credential "https://github.com"]
 	helper = 
-	helper = !/opt/homebrew/bin/gh auth git-credential
+	helper = "!PATH=\"$PATH:/opt/homebrew/bin\" gh auth git-credential"
 [credential "https://gist.github.com"]
 	helper = 
-	helper = !/opt/homebrew/bin/gh auth git-credential
+	helper = "!PATH=\"$PATH:/opt/homebrew/bin\" gh auth git-credential"
 
 [interactive]
   diffFilter = delta --color-only

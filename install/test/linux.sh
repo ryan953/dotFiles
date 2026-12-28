@@ -57,6 +57,8 @@ dangling="$(find ~ -path ~/.dotFiles -prune -o -path ~/.vim -prune -o -path "$HO
 [ -z "$dangling" ] || fail "dangling links: $dangling"
 tmux new-session -d && sleep 3
 tmux show-messages | grep -iE "error|unknown|returned|no such" && fail "tmux config"
+tmux source-file ~/.tmux.conf 2>&1 | grep -i invalid && fail "tmux option this version does not have"
+[ "$(PATH=/usr/bin:/bin bash -lc "command -v delta")" = ~/.local/bin/delta ] || fail "bash login shell skipped ~/.profile"
 [ "$(tmux show -gv prefix)" = C-a ] || fail "tmux config not loaded"
 echo "ALL CHECKS PASSED"
 CHECK
