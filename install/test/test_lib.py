@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from getpass import getuser
 from inspect import getsource
 from pathlib import Path
 from unittest.mock import patch
@@ -461,6 +462,8 @@ class HomePathHookTest(TempDirTest):
         git(self.dir, "init", "-q")
         self.assertIn("adds /Users/jo.b,", self.edit("a.sh", content="cd /Users/jo.b/code"))
         self.assertIn("adds /home/jo.b,", self.edit("a.sh", old_string="x", new_string='"/home/jo.b"'))
+        user = getuser()
+        self.assertIn(f"adds /home/{user},", self.edit("a.sh", content=f"cd /home/{user}/code"))
         self.assertIn("adds", self.edit("a.sh", {"originalFile": "x"}, content="/Users/jo.b"))
 
     def test_ignores_the_rest(self):
