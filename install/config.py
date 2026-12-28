@@ -21,7 +21,7 @@ ONLY = {
     "linux": [".config/systemd/", "bin/inotify-consumers"],
 }
 
-FZF = github("junegunn/fzf", "v0.76.0")
+FZF = github("junegunn/fzf", "v0.77.0")
 
 # Cloned into ~/.tmux. They rarely or never tag releases, so these are commits.
 TMUX_PLUGINS = [
