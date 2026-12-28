@@ -1,4 +1,14 @@
 {
+  "permissions": {
+    "allow": [
+      "Skill(gh-pr)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Read(.env.local)",
+      "Read(.env.production)"
+    ]
+  },
   "enabledPlugins": {
     "box@box": true,
     "notion@claude-plugins-official": true,

@@ -389,7 +389,10 @@ class ClaudeSettingsTest(unittest.TestCase):
         base = json.loads((ROOT / "claude/settings/base.json").read_text())
         for profile in ("work", "personal", "srv", "srv-claude"):
             settings = self.build(profile)
-            self.assertEqual(settings["permissions"], base["permissions"])
+            # A layer can add rules, but the shared ones always apply
+            for rules in ("allow", "deny"):
+                self.assertLessEqual(set(base["permissions"][rules]), set(settings["permissions"][rules]))
+            self.assertEqual(settings["permissions"]["defaultMode"], base["permissions"]["defaultMode"])
             for name, rules in settings["autoMode"].items():
                 if isinstance(rules, list):
                     self.assertEqual(rules[0], "$defaults", f"{profile} {name}")
