@@ -47,7 +47,7 @@ export PATH="$HOME/bin:$HOME/.local/bin:$PATH" LANG=en_US.UTF-8
 for tool in bat fd eza delta fnm rg ag jq tmux vim zsh direnv; do $tool --version > /dev/null 2>&1 || $tool -V > /dev/null 2>&1 || $tool version > /dev/null || fail "$tool"; done
 fnm exec --using=default node --version | grep -qx "v[0-9.]*" || fail "no default Node"
 [ "$(cat ~/.config/dotfiles/profile)" = srv ] || fail "profile is not srv"
-jq -e ".permissions.deny | length > 0" ~/.claude/settings.json > /dev/null || fail "Claude settings"
+jq -e ".permissions.allow | length > 0" ~/.claude/settings.json > /dev/null || fail "Claude settings"
 [ -s ~/.claude/CLAUDE.profile.md ] && [ -e ~/.claude/skills/commit/SKILL.md ] || fail "Claude profile or skills"
 claude --version > /dev/null || fail "claude"
 case "$(git version)" in *" 2.34."*) style=diff3 ;; *) style=zdiff3 ;; esac

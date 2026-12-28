@@ -64,12 +64,19 @@ def claude_plugins():
             failures.append(name)
             log.error(f"{name}: {describe(err)}")
 
-    for name, market in settings.get("extraKnownMarketplaces", {}).items():
+    markets = settings.get("extraKnownMarketplaces", {})
+    for name, market in markets.items():
         where = market["source"].get("repo") or market["source"]["path"]
         attempt(name, t"claude plugin marketplace add {where} && claude plugin marketplace update {name}")
     installed = {plugin["id"] for plugin in json.loads(output(t"claude plugin list --json"))}
-    # Installing also turns a plugin on, so leave out the ones that are turned off
-    for name in [name for name, enabled in settings.get("enabledPlugins", {}).items() if enabled]:
+    for name, enabled in settings.get("enabledPlugins", {}).items():
+        # Installing also turns a plugin on, so leave out the ones that are turned off
+        if not enabled:
+            continue
+        # Without its marketplace in the settings, a plugin has to be installed by hand
+        if name not in installed and name.rpartition("@")[2] not in markets:
+            log.info(f"{name}: skipped, its marketplace is not in the settings")
+            continue
         attempt(name, t"claude plugin {'update' if name in installed else 'install'} {name}")
     if failures:
         raise RuntimeError(f"could not install {', '.join(failures)}")

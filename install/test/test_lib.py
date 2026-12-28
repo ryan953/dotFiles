@@ -384,11 +384,11 @@ class ClaudeSettingsTest(unittest.TestCase):
         command = [sys.executable, ROOT / "claude/build-settings.py", "--profile", profile]
         return json.loads(subprocess.run(command, check=True, capture_output=True, text=True).stdout)
 
-    def test_every_profile_keeps_the_deny_rules_and_auto_mode_defaults(self):
+    def test_every_profile_keeps_the_permissions_and_auto_mode_defaults(self):
         base = json.loads((ROOT / "claude/settings/base.json").read_text())
         for profile in ("work", "personal", "srv"):
             settings = self.build(profile)
-            self.assertLessEqual(set(base["permissions"]["deny"]), set(settings["permissions"]["deny"]))
+            self.assertEqual(settings["permissions"], base["permissions"])
             for name, rules in settings["autoMode"].items():
                 if isinstance(rules, list):
                     self.assertEqual(rules[0], "$defaults", f"{profile} {name}")
