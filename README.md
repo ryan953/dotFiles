@@ -68,8 +68,9 @@ $ zinit update --all
 
 
 # Host profiles
-Each host has a profile: `work`, `personal` or `srv`. `templates/bin/dotfiles-profile` prints it.
+Each host has a profile: `work`, `personal`, `srv` or `srv-claude`. `templates/bin/dotfiles-profile` prints it.
 It reads `$DOTFILES_PROFILE`, then `~/.config/dotfiles/profile`, then guesses (Linux is `srv`; a Mac with `~/code/sentry` or `box` is `work`).
+`srv-claude` is the container on srv that runs Claude Remote Control. The homelab repo starts it with `DOTFILES_PROFILE=srv-claude`.
 To change it: `echo personal > ~/.config/dotfiles/profile`, then run `./install.sh generate agents`.
 
 The `generate` step writes these files for the profile:

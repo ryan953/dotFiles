@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Prints this host's dotFiles profile: work, personal or srv.
+# Prints this host's dotFiles profile: work, personal, srv or srv-claude.
 #
 # Order: $DOTFILES_PROFILE, then the profile file, then detection.
 # The file wins over detection because a personal laptop can also hold a
 # getsentry clone. `--init` writes the detected profile when the file is absent.
+# srv-claude is the container that homelab runs on srv. It sets $DOTFILES_PROFILE.
 set -euo pipefail
 
 profile_file="${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/profile"
@@ -24,12 +25,12 @@ detect () {
 
 check () {
   case "$1" in
-    work | personal | srv) echo "$1" ;;
-    *) echo "dotfiles-profile: unknown profile '$1' (want work, personal or srv)" >&2; exit 1 ;;
+    work | personal | srv | srv-claude) echo "$1" ;;
+    *) echo "dotfiles-profile: unknown profile '$1' (want work, personal, srv or srv-claude)" >&2; exit 1 ;;
   esac
 }
 
-if [ "${1:-}" = "--init" ]; then
+if [ "${1:-}" = "--init" ] && [ -z "${DOTFILES_PROFILE:-}" ]; then
   if [ ! -s "$profile_file" ]; then
     mkdir -p "$(dirname "$profile_file")"
     detect > "$profile_file"

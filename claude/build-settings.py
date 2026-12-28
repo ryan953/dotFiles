@@ -19,6 +19,7 @@ LAYERS = {
     "work": ["base", "macos", "work"],
     "personal": ["base", "macos", "personal"],
     "srv": ["base", "srv"],
+    "srv-claude": ["base", "srv-claude"],
 }
 
 

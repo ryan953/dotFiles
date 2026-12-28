@@ -386,12 +386,20 @@ class ClaudeSettingsTest(unittest.TestCase):
 
     def test_every_profile_keeps_the_permissions_and_auto_mode_defaults(self):
         base = json.loads((ROOT / "claude/settings/base.json").read_text())
-        for profile in ("work", "personal", "srv"):
+        for profile in ("work", "personal", "srv", "srv-claude"):
             settings = self.build(profile)
             self.assertEqual(settings["permissions"], base["permissions"])
             for name, rules in settings["autoMode"].items():
                 if isinstance(rules, list):
                     self.assertEqual(rules[0], "$defaults", f"{profile} {name}")
+
+    def test_the_container_names_its_own_profile(self):
+        with tempfile.TemporaryDirectory() as config_home:
+            env = {**os.environ, "DOTFILES_PROFILE": "srv-claude", "XDG_CONFIG_HOME": config_home}
+            command = [ROOT / "templates/bin/dotfiles-profile", "--init"]
+            result = subprocess.run(command, check=True, capture_output=True, text=True, env=env)
+            self.assertEqual(result.stdout, "srv-claude\n")
+            self.assertEqual(os.listdir(config_home), [])
 
     def test_work_and_mac_settings_stay_on_their_hosts(self):
         self.assertIn("box@box", self.build("work")["enabledPlugins"])
