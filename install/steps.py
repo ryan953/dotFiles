@@ -22,7 +22,7 @@ STEPS = [
         packages.gh_extensions,
     ]),
     # After packages: the Linear hints need jq and the linear CLI.
-    step("generate", "Write the configs that generators/ print", [dotfiles.generate_configs]),
+    step("generate", "Write the configs that generators/ print", [dotfiles.host_profile, dotfiles.generate_configs]),
     step("plugins", "Install or update fzf, tmux and vim plugins", [plugins.fzf, plugins.tmux, plugins.vim, plugins.z]),
     step("macos", "Default shell and system preferences", [macos.default_shell, macos.system_defaults]),
     step("agents", "Skills, Claude Code and its plugins", [

@@ -1,0 +1,48 @@
+{
+  "env": {
+    "AGENT_BROWSER_EXECUTABLE_PATH": "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+    "AGENT_BROWSER_HEADED": "1"
+  },
+  "hooks": {
+    "Notification": [
+      {
+        "matcher": "permission_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/notify.ts 'Claude Code' 'Permission Required'"
+          }
+        ]
+      },
+      {
+        "matcher": "idle_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/notify.ts 'Claude Code' 'Claude is waiting'"
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/notify.ts 'Claude Code' 'Permission Requested'"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/notify.ts 'Claude Code' 'Execution Stopped'"
+          }
+        ]
+      }
+    ]
+  }
+}

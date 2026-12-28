@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from getpass import getuser
 from inspect import getsource
 from pathlib import Path
 from unittest.mock import patch
@@ -149,7 +150,13 @@ class LinkTest(TempDirTest):
         self.put("mine")
         self.dest.chmod(0o600)
         script("echo three")
+        with self.assertRaises(Skip):
+            generate(self.source, self.dest, written, keep_edits=True)
+        self.assertEqual(self.dest.read_text(), "mine")
         self.assertEqual(generate(self.source, self.dest, written).read_text(), "mine")
+        script("echo four")
+        self.assertIsNone(generate(self.source, self.dest, written, keep_edits=True))
+        self.assertEqual(self.dest.read_text(), "four\n")
 
 
 class SkillsTest(TempDirTest):
@@ -373,6 +380,36 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(count((ROOT / "install.sh").read_text(), managers[-1]["matchStrings"]), 1)
 
 
+class ClaudeSettingsTest(unittest.TestCase):
+    def build(self, profile):
+        command = [sys.executable, ROOT / "claude/build-settings.py", "--profile", profile]
+        return json.loads(subprocess.run(command, check=True, capture_output=True, text=True).stdout)
+
+    def test_every_profile_keeps_the_permissions_and_auto_mode_defaults(self):
+        base = json.loads((ROOT / "claude/settings/base.json").read_text())
+        for profile in ("work", "personal", "srv", "srv-claude"):
+            settings = self.build(profile)
+            self.assertEqual(settings["permissions"], base["permissions"])
+            for name, rules in settings["autoMode"].items():
+                if isinstance(rules, list):
+                    self.assertEqual(rules[0], "$defaults", f"{profile} {name}")
+
+    def test_the_container_names_its_own_profile(self):
+        with tempfile.TemporaryDirectory() as config_home:
+            env = {**os.environ, "DOTFILES_PROFILE": "srv-claude", "XDG_CONFIG_HOME": config_home}
+            command = [ROOT / "templates/bin/dotfiles-profile", "--init"]
+            result = subprocess.run(command, check=True, capture_output=True, text=True, env=env)
+            self.assertEqual(result.stdout, "srv-claude\n")
+            self.assertEqual(os.listdir(config_home), [])
+
+    def test_work_and_mac_settings_stay_on_their_hosts(self):
+        self.assertIn("box@box", self.build("work")["enabledPlugins"])
+        self.assertNotIn("box@box", self.build("personal")["enabledPlugins"])
+        self.assertNotIn("~", self.build("work")["extraKnownMarketplaces"]["box"]["source"]["path"])
+        self.assertIn("Notification", self.build("work")["hooks"])
+        self.assertNotIn("Notification", self.build("srv")["hooks"])
+
+
 class LintHookTest(TempDirTest):
     """The hook that lints what Claude edits. Claude sees stderr, and only on exit 2."""
 
@@ -425,6 +462,8 @@ class HomePathHookTest(TempDirTest):
         git(self.dir, "init", "-q")
         self.assertIn("adds /Users/jo.b,", self.edit("a.sh", content="cd /Users/jo.b/code"))
         self.assertIn("adds /home/jo.b,", self.edit("a.sh", old_string="x", new_string='"/home/jo.b"'))
+        user = getuser()
+        self.assertIn(f"adds /home/{user},", self.edit("a.sh", content=f"cd /home/{user}/code"))
         self.assertIn("adds", self.edit("a.sh", {"originalFile": "x"}, content="/Users/jo.b"))
 
     def test_ignores_the_rest(self):

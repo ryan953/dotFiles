@@ -52,3 +52,5 @@ Prefer the LSP or `ast-grep` for finding and rewriting code: they match structur
 - Make sure CI runs the tests you add.
 - Test components with React Testing Library: what the user sees and does, including accessibility: roles, labels and keyboard navigation.
 - Prefer composition and custom hooks for shared logic. Keep styles next to their component.
+
+@~/.claude/CLAUDE.profile.md
