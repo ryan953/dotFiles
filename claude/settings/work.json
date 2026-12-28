@@ -1,4 +1,30 @@
 {
+  "permissions": {
+    "allow": [
+      "mcp__sentry__analyze_issue_with_seer",
+      "mcp__sentry__find_organizations",
+      "mcp__sentry__find_projects",
+      "mcp__sentry__find_teams",
+      "mcp__sentry__get_doc",
+      "mcp__sentry__get_issue_details",
+      "mcp__sentry__search_docs",
+      "mcp__sentry__search_events",
+      "mcp__sentry__search_issues",
+      "Skill(gh-pr)",
+      "Skill(sentry-skills:claude-settings-audit)",
+      "Skill(sentry-skills:code-review)",
+      "Skill(sentry-skills:commit)",
+      "Skill(sentry-skills:create-pr)",
+      "Skill(sentry-skills:deslop)",
+      "Skill(sentry-skills:find-bugs)",
+      "Skill(sentry-skills:iterate-pr)"
+    ],
+    "deny": [
+      "Read(.env)",
+      "Read(.env.local)",
+      "Read(.env.production)"
+    ]
+  },
   "enabledPlugins": {
     "box@box": true,
     "notion@claude-plugins-official": true,
