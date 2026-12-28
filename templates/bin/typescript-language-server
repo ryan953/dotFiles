@@ -1,0 +1,168 @@
+#!/usr/bin/env node
+// The language server that Claude Code's typescript-lsp plugin starts. It hands
+// each file to the server that the file's own project has installed. Files in a
+// project without one get no errors. Claude Code starts one server per session,
+// and a session can edit several projects and worktrees.
+//
+// - TypeScript 7 comes with a server, but it only answers when asked for errors.
+//   Claude Code never asks (anthropics/claude-code#101041), so this does.
+// - Older versions need the project to have typescript-language-server too.
+const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+const { fileURLToPath, pathToFileURL } = require("node:url");
+
+// The nearest installed TypeScript, or null when it has no server to run
+function findTypescript(file) {
+  for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
+    const modules = path.join(dir, "node_modules");
+    const manifest = path.join(modules, "typescript/package.json");
+    if (fs.existsSync(manifest)) {
+      const native = parseInt(JSON.parse(fs.readFileSync(manifest, "utf8")).version) >= 7;
+      const script = path.join(modules, native ? "typescript/bin/tsc" : "typescript-language-server/lib/cli.mjs");
+      return fs.existsSync(script) ? { root: dir, script, native } : null;
+    }
+    if (dir === path.dirname(dir)) return null;
+  }
+}
+
+// Calls `receive` for each message on the stream, and returns a function that sends one.
+function connect(input, output, receive) {
+  let buffer = Buffer.alloc(0);
+  input.on("data", (chunk) => {
+    buffer = Buffer.concat([buffer, chunk]);
+    for (;;) {
+      const start = buffer.indexOf("\r\n\r\n") + 4;
+      if (start < 4) return;
+      const end = start + Number(/Content-Length: (\d+)/i.exec(buffer.subarray(0, start))[1]);
+      if (buffer.length < end) return;
+      const message = JSON.parse(buffer.subarray(start, end));
+      buffer = buffer.subarray(end);
+      receive(message);
+    }
+  });
+  output.on("error", () => {}); // the other side is gone, and its exit is handled
+  return (message) => {
+    const body = JSON.stringify({ jsonrpc: "2.0", ...message });
+    output.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+  };
+}
+
+const servers = new Map(); // the project folder -> server
+const owners = new Map(); // an open file's uri -> its server, or null
+let initializeParams;
+let lastUsed = null;
+
+function startServer({ root, script, native }) {
+  const args = native ? ["--lsp", "--stdio"] : ["--stdio"];
+  const child = spawn(process.execPath, [script, ...args], { cwd: root, stdio: ["pipe", "pipe", "inherit"] });
+  const pending = new Set(); // requests from Claude Code that wait for an answer
+  const pulls = new Map(); // uri -> id of the newest request for its errors
+  let queue = []; // messages that arrive before the server is ready
+  let nextPull = 0;
+
+  const pull = (uri) => {
+    const id = `errors-${nextPull++}`;
+    pulls.set(uri, id);
+    write({ id, method: "textDocument/diagnostic", params: { textDocument: { uri } } });
+  };
+
+  const write = connect(child.stdout, child.stdin, (message) => {
+    if (message.method && message.id !== undefined) {
+      // The server asks for settings or progress bars. It works without them.
+      const result = message.method === "workspace/configuration" ? message.params.items.map(() => null) : null;
+      write({ id: message.id, result });
+      if (message.method === "workspace/diagnostic/refresh") [...pulls.keys()].forEach(pull);
+    } else if (message.id === "initialize") {
+      write({ method: "initialized", params: {} });
+      const waiting = queue;
+      queue = null;
+      waiting.forEach(server.send);
+    } else if (typeof message.id === "string" && message.id.startsWith("errors-")) {
+      const uri = [...pulls].find(([, id]) => id === message.id)?.[0];
+      if (!uri || message.result?.kind !== "full") return; // closed, or edited again since
+      send({ method: "textDocument/publishDiagnostics", params: { uri, diagnostics: message.result.items } });
+    } else {
+      if (message.id !== undefined) pending.delete(message.id);
+      send(message);
+    }
+  });
+
+  const server = {
+    child,
+    send(message) {
+      if (message.method && message.id !== undefined) pending.add(message.id);
+      if (queue) return queue.push(message);
+      write(message);
+      if (!native) return;
+      const uri = message.params?.textDocument?.uri;
+      if (["textDocument/didOpen", "textDocument/didChange", "textDocument/didSave"].includes(message.method)) pull(uri);
+      if (message.method === "textDocument/didClose") pulls.delete(uri);
+    },
+  };
+
+  child.on("exit", (code) => {
+    for (const id of pending) send({ id, error: { code: -32603, message: `TypeScript in ${root} exited (${code})` } });
+    process.exit(1); // Claude Code starts a new one, and opens the files again
+  });
+
+  const uri = pathToFileURL(root).href;
+  const params = {
+    ...initializeParams,
+    processId: process.pid,
+    rootPath: root,
+    rootUri: uri,
+    workspaceFolders: [{ uri, name: path.basename(root) }],
+  };
+  if (native) {
+    const { textDocument, workspace } = params.capabilities;
+    params.capabilities = {
+      ...params.capabilities,
+      textDocument: { ...textDocument, diagnostic: {} },
+      workspace: { ...workspace, diagnostics: { refreshSupport: true } },
+    };
+  }
+  write({ id: "initialize", method: "initialize", params });
+  return server;
+}
+
+function serverFor(uri) {
+  if (owners.has(uri)) return owners.get(uri);
+  const typescript = uri.startsWith("file:") ? findTypescript(fileURLToPath(uri)) : null;
+  if (!typescript) return null;
+  const { root } = typescript;
+  if (!servers.has(root)) servers.set(root, startServer(typescript));
+  return servers.get(root);
+}
+
+const stop = (code) => {
+  for (const { child } of servers.values()) child.removeAllListeners("exit").kill();
+  process.exit(code);
+};
+
+const send = connect(process.stdin, process.stdout, (message) => {
+  const { id, method, params } = message;
+  if (method === "initialize") {
+    initializeParams = params;
+    const provider = (name) => [`${name}Provider`, true];
+    const names = ["definition", "references", "implementation", "hover", "documentSymbol", "workspaceSymbol", "callHierarchy"];
+    const textDocumentSync = { openClose: true, change: 1, save: true };
+    send({ id, result: { capabilities: { textDocumentSync, ...Object.fromEntries(names.map(provider)) } } });
+    return;
+  }
+  if (method === "shutdown") return send({ id, result: null });
+  if (method === "exit") return stop(0);
+  if (!method) return; // an answer, but this never asks
+
+  const uri = params?.textDocument?.uri ?? params?.item?.uri;
+  const server = uri ? serverFor(uri) : method.startsWith("workspace/symbol") ? lastUsed : null;
+  if (method === "textDocument/didOpen") owners.set(uri, server);
+  if (method === "textDocument/didClose") owners.delete(uri);
+  if (server) {
+    lastUsed = server;
+    server.send(message);
+  } else if (id !== undefined) {
+    send({ id, error: { code: -32803, message: "This project has no TypeScript language server installed" } });
+  }
+});
+process.stdin.on("end", () => stop(0));

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from getpass import getuser
 from inspect import getsource
 from pathlib import Path
 from unittest.mock import patch
@@ -149,7 +150,13 @@ class LinkTest(TempDirTest):
         self.put("mine")
         self.dest.chmod(0o600)
         script("echo three")
+        with self.assertRaises(Skip):
+            generate(self.source, self.dest, written, keep_edits=True)
+        self.assertEqual(self.dest.read_text(), "mine")
         self.assertEqual(generate(self.source, self.dest, written).read_text(), "mine")
+        script("echo four")
+        self.assertIsNone(generate(self.source, self.dest, written, keep_edits=True))
+        self.assertEqual(self.dest.read_text(), "four\n")
 
 
 class SkillsTest(TempDirTest):
@@ -284,6 +291,75 @@ class UpdateTest(TempDirTest):
             self.assertTrue(again)
 
 
+# Stands in for TypeScript 7's server. The error it reports is its own version.
+TSC = """
+const { version } = require("../package.json");
+const send = (message) => {
+  const body = JSON.stringify({ jsonrpc: "2.0", ...message });
+  process.stdout.write(`Content-Length: ${body.length}\\r\\n\\r\\n${body}`);
+};
+let text = "";
+process.stdin.on("data", (chunk) => {
+  text += chunk;
+  for (let m; (m = /Content-Length: (\\d+)\\r\\n\\r\\n/.exec(text)) && text.length >= m[0].length + +m[1]; ) {
+    const { id, method } = JSON.parse(text.slice(m[0].length, m[0].length + +m[1]));
+    text = text.slice(m[0].length + +m[1]);
+    if (method === "initialize") send({ id, result: { capabilities: {} } });
+    if (method === "textDocument/diagnostic") send({ id, result: { kind: "full", items: [{ message: version }] } });
+  }
+});
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "needs Node")
+class TypescriptLanguageServerTest(TempDirTest):
+    def install(self, folder, version):
+        lib = self.dir / folder / "node_modules/typescript"
+        (lib / "bin").mkdir(parents=True)
+        (lib / "package.json").write_text(json.dumps({"version": version}))
+        (lib / "bin/tsc").write_text(TSC)
+
+    def errors(self, count, *files):
+        """Opens the files, and returns the first errors that come back, by file."""
+        command = [ROOT / "templates/bin/typescript-language-server", "--stdio"]
+        server = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.addCleanup(server.stdout.close)
+        self.addCleanup(server.wait)
+        self.addCleanup(server.stdin.close)
+
+        def send(**message):
+            body = json.dumps({"jsonrpc": "2.0", **message})
+            server.stdin.write(f"Content-Length: {len(body)}\r\n\r\n{body}".encode())
+            server.stdin.flush()
+
+        send(id=1, method="initialize", params={"capabilities": {}})
+        for file in files:
+            path = self.dir / file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            document = {"uri": path.as_uri(), "languageId": "typescript", "version": 1, "text": ""}
+            send(method="textDocument/didOpen", params={"textDocument": document})
+        found = {}
+        while len(found) < count:
+            size = int(server.stdout.readline().split(b":")[1])
+            server.stdout.readline()
+            message = json.loads(server.stdout.read(size))
+            if message.get("method") == "textDocument/publishDiagnostics":
+                file = Path(message["params"]["uri"].removeprefix("file://")).relative_to(self.dir)
+                found[str(file)] = message["params"]["diagnostics"][0]["message"]
+        return found
+
+    def test_each_file_gets_the_version_of_its_own_project(self):
+        self.install("one", "7.2.0")
+        self.install("two", "7.3.0")
+        files = ["one/packages/ui/a.ts", "two/a.ts"]
+        self.assertEqual(self.errors(2, *files), dict(zip(files, ["7.2.0", "7.3.0"])))
+
+    def test_a_project_without_a_server_gets_no_errors(self):
+        self.install("old", "5.9.0")
+        self.install("one", "7.2.0")
+        self.assertEqual(self.errors(1, "none/a.ts", "old/a.ts", "one/a.ts"), {"one/a.ts": "7.2.0"})
+
+
 class ConfigTest(unittest.TestCase):
     def test_for_platform_drops_only_the_other_os(self):
         only = {"darwin": ["Library/", "bin/gs"], "linux": ["bin/inotify"]}
@@ -302,6 +378,104 @@ class ConfigTest(unittest.TestCase):
         patterns = [p for m in managers if "config" in m["managerFilePatterns"][0] for p in m["matchStrings"]]
         self.assertEqual(count(code, patterns), count(code, [r"\b(?:github|git)\("]))
         self.assertEqual(count((ROOT / "install.sh").read_text(), managers[-1]["matchStrings"]), 1)
+
+
+class ClaudeSettingsTest(unittest.TestCase):
+    def build(self, profile):
+        command = [sys.executable, ROOT / "claude/build-settings.py", "--profile", profile]
+        return json.loads(subprocess.run(command, check=True, capture_output=True, text=True).stdout)
+
+    def test_every_profile_keeps_the_permissions_and_auto_mode_defaults(self):
+        base = json.loads((ROOT / "claude/settings/base.json").read_text())
+        for profile in ("work", "personal", "srv", "srv-claude"):
+            settings = self.build(profile)
+            self.assertEqual(settings["permissions"], base["permissions"])
+            for name, rules in settings["autoMode"].items():
+                if isinstance(rules, list):
+                    self.assertEqual(rules[0], "$defaults", f"{profile} {name}")
+
+    def test_the_container_names_its_own_profile(self):
+        with tempfile.TemporaryDirectory() as config_home:
+            env = {**os.environ, "DOTFILES_PROFILE": "srv-claude", "XDG_CONFIG_HOME": config_home}
+            command = [ROOT / "templates/bin/dotfiles-profile", "--init"]
+            result = subprocess.run(command, check=True, capture_output=True, text=True, env=env)
+            self.assertEqual(result.stdout, "srv-claude\n")
+            self.assertEqual(os.listdir(config_home), [])
+
+    def test_work_and_mac_settings_stay_on_their_hosts(self):
+        self.assertIn("box@box", self.build("work")["enabledPlugins"])
+        self.assertNotIn("box@box", self.build("personal")["enabledPlugins"])
+        self.assertNotIn("~", self.build("work")["extraKnownMarketplaces"]["box"]["source"]["path"])
+        self.assertIn("Notification", self.build("work")["hooks"])
+        self.assertNotIn("Notification", self.build("srv")["hooks"])
+
+
+class LintHookTest(TempDirTest):
+    """The hook that lints what Claude edits. Claude sees stderr, and only on exit 2."""
+
+    def lint(self, manager, exit_code, scripts, installed=True):
+        package = {"packageManager": f"{manager}@1.0.0", "scripts": scripts, "devDependencies": {"eslint": "1"}}
+        (self.dir / "package.json").write_text(json.dumps(package))
+        (self.dir / "a.js").write_text("a")
+        if installed:
+            (self.dir / "node_modules").mkdir()
+        stub = self.dir / "bin" / manager
+        stub.parent.mkdir()
+        stub.write_text(f"#!/bin/sh\necho \"ran: $*\"\nexit {exit_code}\n")
+        stub.chmod(0o755)
+        env = {**os.environ, "PATH": f"{stub.parent}:/usr/bin:/bin"}
+        event = json.dumps({"tool_input": {"file_path": str(self.dir / "a.js")}})
+        hook = ROOT / "templates/.claude/lint.sh"
+        return subprocess.run([hook], input=event, capture_output=True, text=True, env=env)
+
+    def test_errors_that_are_left_reach_claude(self):
+        result = self.lint("pnpm", 1, {"lint": "eslint"})
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("ran: run lint --fix a.js", result.stderr)
+
+    def test_npm_needs_a_separator_before_the_flags(self):
+        self.assertIn("ran: run lint -- --fix a.js", self.lint("npm", 1, {"lint": "eslint"}).stderr)
+
+    def test_yarn_runs_a_linter_without_a_script(self):
+        self.assertIn("ran: run eslint --fix a.js", self.lint("yarn", 1, {}).stderr)
+
+    def test_quiet_when_nothing_is_left_to_fix(self):
+        result = self.lint("pnpm", 0, {"lint": "eslint"})
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+
+    def test_quiet_before_the_packages_are_installed(self):
+        self.assertEqual(self.lint("pnpm", 1, {"lint": "eslint"}, installed=False).returncode, 0)
+
+
+class HomePathHookTest(TempDirTest):
+    """The hook that spots full home paths in what Claude writes. Claude sees stderr, and only on exit 2."""
+
+    def edit(self, file, response=None, **tool_input):
+        hook = ROOT / "templates/.claude/warn-home-path.sh"
+        event = {"tool_input": {"file_path": str(self.dir / file), **tool_input}, "tool_response": response or {}}
+        env = {**os.environ, "HOME": "/Users/jo.b"}
+        result = subprocess.run([hook], input=json.dumps(event), capture_output=True, text=True, env=env)
+        self.assertIn((result.returncode, bool(result.stderr)), [(0, False), (2, True)])
+        return result.stderr
+
+    def test_reports_a_new_home_path(self):
+        git(self.dir, "init", "-q")
+        self.assertIn("adds /Users/jo.b,", self.edit("a.sh", content="cd /Users/jo.b/code"))
+        self.assertIn("adds /home/jo.b,", self.edit("a.sh", old_string="x", new_string='"/home/jo.b"'))
+        user = getuser()
+        self.assertIn(f"adds /home/{user},", self.edit("a.sh", content=f"cd /home/{user}/code"))
+        self.assertIn("adds", self.edit("a.sh", {"originalFile": "x"}, content="/Users/jo.b"))
+
+    def test_ignores_the_rest(self):
+        self.assertEqual(self.edit("a.sh", content="/Users/jo.b/code"), "")  # not in a repo
+        git(self.dir, "init", "-q")
+        (self.dir / ".gitignore").write_text(".env\n")
+        self.assertEqual(self.edit(".env", content="/Users/jo.b/code"), "")
+        for text in ["$HOME/code ~/code", "/Users/jo.bell/code", "/Users/joxb/code", "/Users/other"]:
+            self.assertEqual(self.edit("a.sh", content=text), "")
+        was = "cd /Users/jo.b/code"
+        self.assertEqual(self.edit("a.sh", old_string=was, new_string=was + " && ls"), "")
+        self.assertEqual(self.edit("a.sh", {"originalFile": was}, content=was + "\n"), "")
 
 
 class GitTest(TempDirTest):
@@ -386,6 +560,146 @@ class GitTest(TempDirTest):
         self.assertIn("is on topic", pull())
         self.assertEqual(len(updates()), ran)  # not with local work in the way
         self.assertEqual(rc.read_text(), "mine")
+
+    def test_dotfiles_pull_checks_in_with_sentry(self):
+        origin, clone, home = self.dir / "origin", self.dir / "clone", self.dir / "home"
+        (origin / "templates/bin").mkdir(parents=True)
+        shutil.copy(ROOT / "templates/bin/dotfiles-pull", origin / "templates/bin/dotfiles-pull")
+        (origin / "install.sh").write_text('#!/bin/sh\n[ ! -e "$HOME/fail" ]\n')
+        (origin / "install.sh").chmod(0o755)
+        git(self.dir, "init", "-q", "-b", "main", origin)
+        git(origin, "add", "-A")
+        git(origin, "commit", "-q", "-m", "one")
+        git(self.dir, "clone", "-q", origin, clone)
+
+        bin = home / ".local/bin"  # first in the PATH that the script sets
+        bin.mkdir(parents=True)
+        for name, script in {
+            "curl": '[ ! -e "$HOME/offline" ] || exit 6\nfor arg; do printf "%s\\0" "$arg"; done >> "$HOME/sent"\n',
+            "scutil": "echo my-mac\n",
+        }.items():
+            (bin / name).write_text("#!/bin/sh\n" + script)
+            (bin / name).chmod(0o755)
+        dsn, sent = home / ".config/dotfiles/sentry-dsn", home / "sent"
+        dsn.parent.mkdir(parents=True)
+
+        def pull(ok):
+            """Runs it, and returns the check-ins it sent and what it printed."""
+            sent.unlink(missing_ok=True)
+            env = {**os.environ, "HOME": str(home)}
+            done = subprocess.run([clone / "templates/bin/dotfiles-pull"], capture_output=True, text=True, env=env)
+            self.assertEqual(done.returncode == 0, ok, done.stderr)
+            args = sent.read_text().split("\0") if sent.exists() else []
+            for url in [arg for arg in args if arg.startswith("https:")]:
+                self.assertEqual(url, "https://o1.ingest.us.sentry.io/api/42/cron/dotfiles-update/abc123/")
+            return [json.loads(arg) for arg in args if arg.startswith("{")], done.stdout
+
+        self.assertEqual(pull(ok=True), ([], ""))  # no DSN on this machine
+        dsn.write_text("nonsense\n")
+        sends, printed = pull(ok=True)
+        self.assertEqual(sends, [])
+        self.assertIn("not a DSN", printed)
+
+        dsn.write_text("https://abc123@o1.ingest.us.sentry.io/42\n")
+        [start, end], _ = pull(ok=True)
+        self.assertEqual((start["status"], end["status"]), ("in_progress", "ok"))
+        self.assertEqual((start["environment"], end["environment"]), ("my-mac", "my-mac"))
+        self.assertEqual(start["check_in_id"], end["check_in_id"])
+        self.assertRegex(start["check_in_id"], r"^[0-9a-fA-F-]{36}$")
+        self.assertIn("schedule", start["monitor_config"])
+        [again, _], _ = pull(ok=True)
+        self.assertNotEqual(again["check_in_id"], start["check_in_id"])
+
+        (home / "offline").touch()
+        self.assertIn("Could not report", pull(ok=True)[1])
+        (home / "offline").unlink()
+
+        (home / "fail").touch()
+        self.assertEqual(pull(ok=False)[0][-1]["status"], "error")
+        (home / "fail").unlink()
+        origin.rename(self.dir / "moved")
+        self.assertEqual(pull(ok=False)[0][-1]["status"], "error")  # can't fetch
+
+
+class BashHookTest(TempDirTest):
+    """The hooks that check a Bash command before it runs. Exit 2 stops it, and Claude sees stderr."""
+
+    def hook(self, name, command, cwd=None):
+        event = {"cwd": str(cwd or self.dir), "tool_input": {"command": command}}
+        hook = ROOT / "templates/.claude" / name
+        return subprocess.run([hook], input=json.dumps(event), capture_output=True, text=True)
+
+    def test_stops_a_pr_that_is_not_a_draft(self):
+        for command in [
+            "gh pr create --fill",
+            'git push && GH_TOKEN=x gh pr create --title "a; b"',
+            "url=$(gh pr create --fill 2>&1)",
+            "# don't\ngh pr create",
+            'gh pr create --body "explains --draft"',
+            "gh pr create --body \"$(cat <<'EOF'\nit's --draft\nEOF\n)\"",
+        ]:
+            with self.subTest(command):
+                result = self.hook("require-draft-pr.sh", command)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("Add --draft", result.stderr)
+
+    def test_allows_drafts_and_other_commands(self):
+        for command in [
+            "gh pr create --draft --fill",
+            "gh pr create -fd",
+            'gh pr create \\\n  --title "a b" \\\n  --draft',
+            "gh pr create --draft=false --fill",
+            "gh pr list",
+            'git commit -m "explain\ngh pr create"',
+            "cat > notes.md <<'EOF'\ngh pr create\nEOF",
+            'rg "gh pr create"',
+        ]:
+            with self.subTest(command):
+                result = self.hook("require-draft-pr.sh", command)
+                self.assertEqual((result.returncode, result.stderr), (0, ""))
+
+    def test_stops_the_wrong_package_manager(self):
+        (self.dir / ".git").mkdir()
+        (self.dir / "package.json").write_text('{"packageManager": "pnpm@11.0.0"}')
+        old, new, nested = self.dir / "old", self.dir / "new", self.dir / "packages/a b"
+        for folder in (old, new, nested):
+            folder.mkdir(parents=True)
+        (old / "yarn.lock").touch()
+        (new / "package.json").write_text('{"packageManager": "bun@2.0.0"}')
+        (new / "package-lock.json").touch()
+
+        def check(command, cwd=self.dir):
+            return self.hook("check-package-manager.sh", command, cwd).stderr.partition(". ")[0]
+
+        pnpm = "This project uses pnpm, not "
+        for command, cwd, message in [
+            ("npm install", self.dir, pnpm + "npm"),
+            ("npm --silent i -D x", nested, pnpm + "npm"),
+            ("git pull && CI=1 yarn", self.dir, pnpm + "yarn"),
+            ("npm ci", new, "This project uses bun, not npm"),
+            ("cd old && pnpm add x", self.dir, "This project uses yarn, not pnpm"),
+            (f"npm --prefix {old} install", self.dir, "This project uses yarn, not npm"),
+            (f'cd "{old}"; bun add x', Path("/"), "This project uses yarn, not bun"),
+            ("pnpm install", self.dir, ""),
+            ("corepack pnpm add x", nested, ""),
+            ("cd old && yarn", self.dir, ""),
+            ("npm install -g x", self.dir, ""),
+            ("npm run build && npm view x", self.dir, ""),
+            ("yarn build", self.dir, ""),
+            ('cd "$(mktemp -d)" && npm install x', self.dir, ""),
+            ('git commit -m "use npm install"', self.dir, ""),
+        ]:
+            with self.subTest(command):
+                self.assertEqual(check(command, cwd), message)
+
+        # The project ends at the git root, and a new project has nothing to match
+        (old / ".git").mkdir()
+        (old / "yarn.lock").unlink()
+        self.assertEqual(check("npm install", old), "")
+        (old / "yarn.lock").touch()
+        (old / "package-lock.json").touch()
+        self.assertEqual(check("npm install", old), "")
+        self.assertEqual(check("pnpm install", old), "This project uses yarn or npm, not pnpm")
 
 
 if __name__ == "__main__":

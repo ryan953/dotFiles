@@ -6,6 +6,9 @@
 # 2. pre-commit (if .pre-commit-config.yaml exists and pre-commit is available)
 # 3. oxlint/oxfmt/eslint/prettier via package.json (using pnpm, yarn, or npm)
 #
+# Claude sees a hook's output only when it is on stderr and the hook exits 2. So
+# errors that the linters can't fix go there, and everything else stays quiet.
+#
 
 set -euo pipefail
 
@@ -108,24 +111,39 @@ detect_package_manager() {
   fi
 }
 
-# Check if prek is available
-has_prek() {
-  local project_root="$1"
-
-  for venv in "$project_root/.venv" "$project_root/venv" "$project_root/.virtualenv"; do
-    if [[ -x "$venv/bin/prek" ]]; then
-      return 0
-    fi
+# Check if one of the given files is in the directory, or in one above it
+find_up() {
+  local dir="$1" name
+  shift
+  while true; do
+    for name in "$@"; do
+      [[ -e "$dir/$name" ]] && return 0
+    done
+    [[ "$dir" == "/" ]] && return 1
+    dir=$(dirname "$dir")
   done
-
-  command -v prek &>/dev/null && return 0
-
-  return 1
 }
 
-# Get prek command
+# What the linters could not fix. Shown to Claude at the end.
+ERRORS=""
+
+# Run a command, and keep its output only if it fails
+check() {
+  local out
+  out=$("$@" 2>&1 < /dev/null) || ERRORS+="$out"$'\n'
+}
+
+# Same, for commands that also fail when they fixed everything
+check_twice() {
+  "$@" > /dev/null 2>&1 < /dev/null || check "$@"
+}
+
+# Print the prek command, if it is installed and the project uses it
 get_prek_cmd() {
   local project_root="$1"
+
+  # Without a config prek only fails, and the JS linters would never get a turn
+  find_up "$project_root" .pre-commit-config.yaml .pre-commit-config.yml prek.toml || return 1
 
   for venv in "$project_root/.venv" "$project_root/venv" "$project_root/.virtualenv"; do
     if [[ -x "$venv/bin/prek" ]]; then
@@ -134,216 +152,128 @@ get_prek_cmd() {
     fi
   done
 
-  if command -v prek &>/dev/null; then
-    echo "prek"
-    return 0
-  fi
-
-  return 1
+  command -v prek
 }
 
-# Run prek on file(s) — pass all remaining args as file paths
-run_prek() {
-  local project_root="$1"
-  shift
-  local prek_cmd
-
-  prek_cmd=$(get_prek_cmd "$project_root") || return 1
-
-  local rel_paths=()
-  for f in "$@"; do
-    rel_paths+=("$(get_relative_path "$project_root" "$f")")
-  done
-
-  cd "$project_root"
-
-  local files_arg
-  files_arg=$(IFS=,; echo "${rel_paths[*]}")
-
-  if $prek_cmd run --files "$files_arg" 2>&1; then
-    return 0
-  else
-    return 1
-  fi
-}
-
-# Check if pre-commit is available
-has_precommit() {
-  local project_root="$1"
-  
-  # Must have config file
-  [[ -f "$project_root/.pre-commit-config.yaml" ]] || return 1
-  
-  # Check if pre-commit is available (in PATH or venv)
-  if command -v pre-commit &>/dev/null; then
-    return 0
-  fi
-  
-  # Check common venv locations
-  for venv in "$project_root/.venv" "$project_root/venv" "$project_root/.virtualenv"; do
-    if [[ -x "$venv/bin/pre-commit" ]]; then
-      return 0
-    fi
-  done
-  
-  return 1
-}
-
-# Get pre-commit command
+# Print the pre-commit command, if it is installed and the project uses it
 get_precommit_cmd() {
   local project_root="$1"
-  
-  if command -v pre-commit &>/dev/null; then
-    echo "pre-commit"
-    return 0
-  fi
-  
+
+  [[ -f "$project_root/.pre-commit-config.yaml" ]] || return 1
+
+  command -v pre-commit && return 0
+
   for venv in "$project_root/.venv" "$project_root/venv" "$project_root/.virtualenv"; do
     if [[ -x "$venv/bin/pre-commit" ]]; then
       echo "$venv/bin/pre-commit"
       return 0
     fi
   done
-  
+
   return 1
 }
 
-# Check if package.json has oxlint, oxfmt, eslint, or prettier
-has_js_linters() {
-  local project_root="$1"
-  local pkg="$project_root/package.json"
-  
-  [[ -f "$pkg" ]] || return 1
-  
-  # Check for oxlint, oxfmt, eslint, or prettier in devDependencies or dependencies
-  if jq -e '.devDependencies.oxlint // .dependencies.oxlint // .devDependencies.oxfmt // .dependencies.oxfmt // .devDependencies.eslint // .dependencies.eslint // .devDependencies.prettier // .dependencies.prettier' "$pkg" &>/dev/null; then
-    return 0
-  fi
-  
-  # Check for lint/format scripts
-  if jq -e '.scripts.lint // .scripts.format // .scripts["lint:fix"]' "$pkg" &>/dev/null; then
-    return 0
-  fi
-  
+# Check if package.json has any of the given packages
+has_dep() {
+  local pkg="$1" name
+  shift
+  for name in "$@"; do
+    jq -e --arg name "$name" '.devDependencies[$name] // .dependencies[$name]' "$pkg" &>/dev/null && return 0
+  done
   return 1
+}
+
+# Check if package.json has the given script
+has_script() {
+  jq -e --arg name "$2" '.scripts[$name]' "$1" &>/dev/null
 }
 
 # Get relative path from project root
 get_relative_path() {
   local project_root="$1"
   local file_path="$2"
-  
+
   # Use realpath to resolve any symlinks and get canonical paths
   local real_root=$(realpath "$project_root")
   local real_file=$(realpath "$file_path")
-  
+
   # Remove project root prefix to get relative path
   echo "${real_file#$real_root/}"
 }
 
-# Run pre-commit on file(s)
-run_precommit() {
-  local project_root="$1"
-  shift
-  local precommit_cmd
-
-  precommit_cmd=$(get_precommit_cmd "$project_root") || return 1
-
-  local rel_paths=()
-  for f in "$@"; do
-    rel_paths+=("$(get_relative_path "$project_root" "$f")")
-  done
-
-  cd "$project_root"
-
-  # pre-commit --files accepts multiple paths
-  $precommit_cmd run --files "${rel_paths[@]}" 2>&1 || true
-  return 0
-}
-
-# Run JS linters (oxlint over eslint, oxfmt over prettier) on file(s)
+# Run JS linters (oxlint over eslint, oxfmt over prettier) on file(s), given
+# relative to the current directory
 run_js_linters() {
-  local project_root="$1"
-  local pm="$2"
-  shift 2
-  local pkg="$project_root/package.json"
+  local pkg="package.json"
+  local pm=$(detect_package_manager "$PWD")
 
-  local rel_paths=()
-  for f in "$@"; do
-    rel_paths+=("$(get_relative_path "$project_root" "$f")")
-  done
+  command -v "$pm" > /dev/null || return 0
 
-  cd "$project_root"
+  # npm needs -- before arguments for the script. The others pass it on to the
+  # linter, which then takes --fix for a file name.
+  local sep=""
+  [[ "$pm" == "npm" ]] && sep="--"
+
+  # yarn 1 drops the flags after exec. Its run also takes installed tools.
+  local exec=exec
+  [[ "$pm" == "yarn" || "$pm" == "bun" ]] && exec=run
 
   local ran_something=false
 
-  if jq -e '.scripts["lint:fix"]' "$pkg" &>/dev/null; then
-    $pm run lint:fix -- "${rel_paths[@]}" 2>&1 || true
+  if has_script "$pkg" lint:fix; then
+    check "$pm" run lint:fix $sep "$@"
     ran_something=true
-  elif jq -e '.scripts.lint' "$pkg" &>/dev/null; then
-    $pm run lint -- --fix "${rel_paths[@]}" 2>&1 || true
-    ran_something=true
-  fi
-
-  if jq -e '.scripts.format' "$pkg" &>/dev/null; then
-    $pm run format -- "${rel_paths[@]}" 2>&1 || true
+  elif has_script "$pkg" lint; then
+    check "$pm" run lint $sep --fix "$@"
     ran_something=true
   fi
 
-  if [[ "$ran_something" == "false" ]]; then
-    # Prefer oxlint over eslint when both are present
-    if jq -e '.devDependencies.oxlint // .dependencies.oxlint' "$pkg" &>/dev/null; then
-      $pm exec oxlint --fix "${rel_paths[@]}" 2>&1 || true
-      ran_something=true
-    elif jq -e '.devDependencies.eslint // .dependencies.eslint' "$pkg" &>/dev/null; then
-      $pm exec eslint --fix "${rel_paths[@]}" 2>&1 || true
-      ran_something=true
-    fi
-
-    # Prefer oxfmt over prettier when both are present
-    if jq -e '.devDependencies.oxfmt // .dependencies.oxfmt' "$pkg" &>/dev/null; then
-      $pm exec oxfmt --write "${rel_paths[@]}" 2>&1 || true
-      ran_something=true
-    elif jq -e '.devDependencies.prettier // .dependencies.prettier' "$pkg" &>/dev/null; then
-      $pm exec prettier --write "${rel_paths[@]}" 2>&1 || true
-      ran_something=true
-    fi
+  if has_script "$pkg" format; then
+    check "$pm" run format $sep "$@"
+    ran_something=true
   fi
 
-  if [[ "$ran_something" == "true" ]]; then
-    return 0
+  [[ "$ran_something" == "true" ]] && return 0
+
+  # Prefer oxlint over eslint when both are present
+  if has_dep "$pkg" oxlint; then
+    check "$pm" $exec $sep oxlint --fix "$@"
+  elif has_dep "$pkg" eslint; then
+    check "$pm" $exec $sep eslint --fix "$@"
   fi
 
-  return 1
+  # Prefer oxfmt over prettier when both are present
+  if has_dep "$pkg" oxfmt; then
+    check "$pm" $exec $sep oxfmt --write "$@"
+  elif has_dep "$pkg" prettier; then
+    check "$pm" $exec $sep prettier --write "$@"
+  fi
 }
 
 # Main execution
 main() {
-  local first_file="${FILE_LIST[0]}"
-  local project_root
-  project_root=$(find_project_root "$(dirname "$first_file")") || exit 0
+  local project_root cmd f
+  project_root=$(find_project_root "$(dirname "${FILE_LIST[0]}")") || exit 0
 
-  # Strategy 1: Try prek
-  if has_prek "$project_root"; then
-    run_prek "$project_root" "${FILE_LIST[@]}"
-    exit 0
+  local rel_paths=()
+  for f in "${FILE_LIST[@]}"; do
+    rel_paths+=("$(get_relative_path "$project_root" "$f")")
+  done
+
+  cd "$project_root"
+
+  if cmd=$(get_prek_cmd "$PWD") || cmd=$(get_precommit_cmd "$PWD"); then
+    check_twice "$cmd" run --files "${rel_paths[@]}"
+  elif [[ -f package.json ]] && find_up "$PWD" node_modules .pnp.cjs; then
+    # Before an install every linter fails, and that says nothing about the edit
+    run_js_linters "${rel_paths[@]}"
   fi
 
-  # Strategy 2: Try pre-commit
-  if has_precommit "$project_root"; then
-    run_precommit "$project_root" "${FILE_LIST[@]}"
-    exit 0
-  fi
+  [[ -n "$ERRORS" ]] || exit 0
 
-  # Strategy 3: Try JS linters (oxlint/oxfmt/eslint/prettier)
-  if has_js_linters "$project_root"; then
-    local pm
-    pm=$(detect_package_manager "$project_root")
-    run_js_linters "$project_root" "$pm" "${FILE_LIST[@]}"
-    exit 0
-  fi
-
-  exit 0
+  # A linter that checks the whole project can print a lot
+  printf 'The linters could not fix these errors. Fix the ones your edit caused.\n%s\n' "$(tail -n 100 <<< "$ERRORS")" >&2
+  exit 2
 }
 
 main
