@@ -95,3 +95,21 @@ It never touches local work, and does nothing while the repo is on another branc
 shows `dotfiles` when there is something to commit, push or pull by hand.
 
 It runs from a LaunchAgent on macOS and a systemd user timer on Linux.
+
+## Sentry
+
+Each run checks in with [Sentry Crons](https://docs.sentry.io/product/crons/). To turn it on,
+put the DSN of a Sentry project in `~/.config/dotfiles/sentry-dsn` on each machine. Don't
+commit it: this repo is public, and anyone with the DSN can send check-ins. Without the file
+nothing is sent.
+
+All machines report to one monitor, `dotfiles-update`, which the first check-in creates. Each
+machine is its own environment there, named after the host, with its own status and issues.
+Sentry gets the host name and whether the run worked, never the output.
+
+- **Failed:** the run shows up right away. Two failures in a row open an issue.
+- **Missed:** shown after 2 days of silence, and an issue after 3, because laptops sleep.
+- **On another branch:** counts as a run that worked.
+
+The schedule is set in `dotfiles-pull` and sent with every check-in, so change it there, not in
+Sentry. When you retire a machine, delete its environment from the monitor.
