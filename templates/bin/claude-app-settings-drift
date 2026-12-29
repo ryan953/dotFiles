@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Lists where this laptop's Claude.app settings differ from the reference in
+# ~/.dotFiles/claude/app-settings.json. It changes nothing.
+exec "$HOME/.dotFiles/claude/app-settings.py"

@@ -14,18 +14,19 @@
     "ccdScheduledTasksEnabled": true,
     "coworkScheduledTasksEnabled": true,
     "sidebarMode": "epitaxy",
-    "coworkModelAutoFallbackByAccount": true
+    "coworkModelAutoFallbackByAccount": {
+      "$ACCOUNT": true
+    },
+    "epitaxyPrefs": {
+      "cc-landing-worktree-enabled": false,
+      "claude-code-preferred-editor": "vscode",
+      "epitaxy-diff-hide-whitespace": true,
+      "epitaxy-pr-create-mode": "create",
+      "epitaxy-transcript-links-in-preview": false
+    }
   },
-  "code": {
-    "cc-landing-worktree-enabled": false,
-    "claude-code-preferred-editor": "vscode",
-    "epitaxy-diff-hide-whitespace": true,
-    "epitaxy-pr-create-mode": "create",
-    "epitaxy-transcript-links-in-preview": false
-  },
-  "presets": [
-    {
-      "name": "code @ local",
+  "presets": {
+    "code @ local": {
       "target": {
         "kind": "local",
         "cwd": "$HOME/code"
@@ -36,8 +37,7 @@
         "worktree": false
       }
     },
-    {
-      "name": "sentry",
+    "sentry": {
       "target": {
         "kind": "local",
         "cwd": "$HOME/code/sentry"
@@ -48,7 +48,7 @@
         "worktree": false
       }
     }
-  ],
+  },
   "code_tab": {
     "branch_prefix": "ryan953",
     "auto_archive_on_pr_close": false,
@@ -59,9 +59,7 @@
     "notification_sound": "system",
     "keep_awake_while_working": true,
     "keep_awake_on_battery": true,
-    "prompt_suggestions": true
-  },
-  "manual": {
+    "prompt_suggestions": true,
     "worktree_location": "Inside the project (<repo>/.claude/worktrees)",
     "browser_tools": "On",
     "summary_and_next_steps": "On",

@@ -16,7 +16,7 @@ ONLY = {
         "Library/",
         "bin/alacritty-hints",
         "bin/check-brew-drift.sh",
-        "bin/claude-app-settings",
+        "bin/claude-app-settings-drift",
         "bin/gs",
     ],
     "linux": [".config/systemd/", "bin/inotify-consumers"],

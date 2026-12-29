@@ -414,60 +414,68 @@ class ClaudeSettingsTest(unittest.TestCase):
 
 
 class ClaudeAppSettingsTest(TempDirTest):
-    """Preferences of the desktop app, copied from one laptop to another."""
+    """Compares the desktop app's settings on this laptop with the reference in the repo."""
 
-    def laptop(self, name, account, preferences, presets=()):
-        app = self.dir / name / "app"
+    REFERENCE = {
+        "preferences": {
+            "folders": ["$HOME/code", "$HOME/gone"],
+            "fallback": {"$ACCOUNT": True},
+            "epitaxyPrefs": {"mode": "draft"},
+            "missing": 1,
+        },
+        "presets": {"code": {"target": {"cwd": "$HOME"}, "settings": {"effort": "high"}}},
+    }
+
+    def drift(self, folders, mode, presets):
+        home, repo = self.dir / "home", self.dir / "claude"
+        app = home / "Library/Application Support/Claude"
         app.mkdir(parents=True)
-        (app / "claude_desktop_config.json").write_text(json.dumps({"preferences": preferences}))
-        (app / "claude_desktop_config.json").chmod(0o600)
-        (app / "config.json").write_text(json.dumps({"lastKnownAccountUuid": account, "oauth": "token-1"}))
-        (app / "ccd-session-presets.json").write_text(json.dumps({"byAccount": {account: {"presets": list(presets)}}}))
-        return app
+        repo.mkdir()
+        preferences = {
+            "folders": [f"{home}/{folder}" for folder in folders],
+            "fallback": {"account-1": True, "account-2": False},
+            "epitaxyPrefs": {"mode": mode},
+            "private": "not in the reference",
+        }
+        for name, data in {
+            "config.json": {"lastKnownAccountUuid": "account-1", "oauth": "token-1"},
+            "claude_desktop_config.json": {"preferences": preferences},
+            "ccd-session-presets.json": {"byAccount": {"account-1": {"presets": presets(str(home))}}},
+        }.items():
+            (app / name).write_text(json.dumps(data))
+        # The script reads the reference next to itself, so it runs from a copy
+        shutil.copy(ROOT / "claude/app-settings.py", repo)
+        (repo / "app-settings.json").write_text(json.dumps(self.REFERENCE))
+        command = [sys.executable, repo / "app-settings.py"]
+        result = subprocess.run(command, capture_output=True, text=True, env={**os.environ, "HOME": str(home)})
+        self.assertEqual(result.stderr, "")
+        return result.returncode, [line for line in result.stdout.splitlines() if line[:2] in ("+ ", "- ", "~ ")]
 
-    def run_script(self, action, app):
-        # The script writes next to itself, so it runs from a copy
-        script = self.dir / "claude/app-settings.py"
-        script.parent.mkdir(exist_ok=True)
-        shutil.copy(ROOT / "claude/app-settings.py", script)
-        env = {**os.environ, "HOME": str(app.parent), "CLAUDE_APP_DIR": str(app)}
-        subprocess.run([sys.executable, script, action, "--profile", "x"], check=True, capture_output=True, env=env)
-        return (script.parent / "app/x.json").read_text()
+    def test_lists_only_what_differs_from_the_reference(self):
+        def presets(home):
+            return [
+                {"id": "1", "name": "code", "target": {"cwd": home}, "settings": {"effort": "low"}},
+                {"id": "2", "name": "new", "target": {"cwd": home}},
+            ]
 
-    def test_export_then_import(self):
-        preset = {"id": "1", "name": "code", "target": {"cwd": f"{self.dir}/one/code"}, "settings": {"effort": "high"}}
-        one = self.laptop(
-            "one",
-            "account-1",
-            {
-                "remoteControlPinnedFolders": [f"{self.dir}/one/code"],
-                "coworkModelAutoFallbackByAccount": {"account-1": True},
-                "bypassPermissionsGateByAccount": {"account-1": True},
-                "remoteToolsDeviceName": "one",
-                "epitaxyPrefs": {"epitaxy-pr-create-mode": "draft", "code-projects-order.account-1": ["a/private"]},
-            },
-            [preset],
-        )
-        exported = self.run_script("export", one)
-        for private in (str(self.dir), "account-1", "token-1", "a/private", "bypassPermissions", "remoteToolsDeviceName"):
-            self.assertNotIn(private, exported)
-
-        two = self.laptop("two", "account-2", {"remoteToolsDeviceName": "two"})
-        self.run_script("import", two)
-        self.run_script("import", two)
-        self.assertEqual((two / "claude_desktop_config.json").stat().st_mode & 0o777, 0o600)
-        config = json.loads((two / "claude_desktop_config.json").read_text())
+        code, lines = self.drift(["code", "extra"], "create", presets)
+        self.assertEqual(code, 1)
         self.assertEqual(
-            config["preferences"],
-            {
-                "remoteToolsDeviceName": "two",
-                "remoteControlPinnedFolders": [f"{self.dir}/two/code"],
-                "coworkModelAutoFallbackByAccount": {"account-2": True},
-                "epitaxyPrefs": {"epitaxy-pr-create-mode": "draft"},
-            },
+            lines,
+            [
+                '+ preferences.folders[] "$HOME/extra"',
+                '- preferences.folders[] "$HOME/gone"',
+                '~ preferences.epitaxyPrefs.mode: "draft" -> "create"',
+                "- preferences.missing = 1",
+                '~ presets.code.settings.effort: "high" -> "low"',
+                "+ presets.new",
+            ],
         )
-        [copied] = json.loads((two / "ccd-session-presets.json").read_text())["byAccount"]["account-2"]["presets"]
-        self.assertEqual(copied["target"], {"cwd": f"{self.dir}/two/code"})
+
+    def test_the_reference_in_the_repo_has_no_home_path(self):
+        text = (ROOT / "claude/app-settings.json").read_text()
+        self.assertNotRegex(text, "/Users/|/home/")
+        self.assertEqual(set(json.loads(text)), {"preferences", "presets", "code_tab"})
 
 
 class LintHookTest(TempDirTest):
