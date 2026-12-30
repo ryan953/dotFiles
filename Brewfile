@@ -21,6 +21,7 @@ brew "git-delta"
 brew "gh"
 brew "htop"
 brew "jq" # JSON processor
+brew "openssh" # Newer than the one in macOS, for post-quantum keys
 brew "pam-reattach" # Touch ID for sudo inside tmux
 brew "pyenv"
 brew "rnr" # Rename multiple files
