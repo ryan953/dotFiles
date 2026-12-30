@@ -1,0 +1,5 @@
+{
+  "name": "jr-read",
+  "version": "0.1.0",
+  "description": "Marks jr replies read when Claude asked the question, so they do not notify twice"
+}
