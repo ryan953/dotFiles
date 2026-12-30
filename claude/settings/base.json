@@ -79,7 +79,6 @@
       "mcp__plugin_sentry_sentry__*",
       "mcp__sentry__*",
       "Skill(approve-pr)",
-      "Skill(box-task)",
       "Skill(deep-pr-review)",
       "Skill(diff)",
       "Skill(done)",
