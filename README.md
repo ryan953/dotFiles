@@ -79,6 +79,8 @@ The `generate` step writes these files for the profile:
 
 Claude Code loads mods straight from `claude/mods/`. They are not in `templates/`, because it refuses a mod whose files are links.
 
+`/prs` opens the `pr-picker` mod: PRs to review, with buttons to review, diff and approve them. `/prs add <link to a saved GitHub view>` adds a list. The lists stay on the laptop, because this repo is public.
+
 The `agents` step then installs the plugins that `settings.json` turns on, and links the skills listed in `install/config.py`. Skills from `ryan953/skills` come from `~/code/skills` when it is cloned.
 
 The Claude app also writes to `~/.claude/settings.json`. Run `claude-settings-drift` to list those writes, copy the wanted ones into a layer, and run `./install.sh generate`. The hourly update leaves the file alone while it has such writes, so a change to `claude/` waits for that too.

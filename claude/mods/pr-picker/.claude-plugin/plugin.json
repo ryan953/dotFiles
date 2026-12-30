@@ -1,0 +1,6 @@
+{
+  "name": "pr-picker",
+  "version": "0.1.0",
+  "description": "Lists the PRs to review in a pane, and starts a review from a button",
+  "types": "./types/index.d.ts"
+}
