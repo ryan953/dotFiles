@@ -7,7 +7,7 @@ import type { EngineInterface, McpToolName, On, ToolCallArgs, ToolCallResult } f
 
 // The jr connector's server id differs per account, so its tools are matched by name.
 const JR_TOOL = /^(mcp__.+?)__(createThread|sendMessage|getThread|listThreadMessages)$/
-const KEY = 'jrRead:'
+const KEY = 'jrMarkAsRead:'
 // A reply can come days later (the next sync), but the store is capped, so old entries go.
 const KEEP_MS = 14 * 24 * 60 * 60 * 1000
 
@@ -130,13 +130,13 @@ async function note($: EngineInterface, tool: string, input: { threadId?: unknow
   else await markRead($, server as McpToolName, name!, threadId, out)
 }
 
-export function registerJrRead(on: On) {
+export function registerJrMarkAsRead(on: On) {
   on('tool.call', { tool: JR_TOOL }, async ($, e, next) => {
     const r = await next(e)
     if (r.deny || r.isError) return r
     // Read state is a convenience; the model gets its answer whatever happens here.
     await note($, e.tool, e as { threadId?: unknown }, r).catch(err =>
-      $.ui.log(`jr-read: read state not updated: ${String((err as Error).message ?? err)}`),
+      $.ui.log(`jr-mark-as-read: read state not updated: ${String((err as Error).message ?? err)}`),
     )
     return r
   })
