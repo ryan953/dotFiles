@@ -58,7 +58,7 @@ LINUX_BINARIES = [
     Binary("bat", github("sharkdp/bat", "v0.27.0"), f"bat-{{tag}}-{target}"),
     Binary("fd", github("sharkdp/fd", "v10.5.2"), f"fd-{{tag}}-{target}"),
     Binary("eza", github("eza-community/eza", "v0.23.5"), f"eza_{target}"),
-    Binary("delta", github("dandavison/delta", "0.25.0"), f"delta-{{tag}}-{target}"),
+    Binary("delta", github("dandavison/delta", "0.26.3"), f"delta-{{tag}}-{target}"),
 ]
 
 # Node versions. On macOS it comes from the Brewfile.
