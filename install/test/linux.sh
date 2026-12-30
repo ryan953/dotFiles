@@ -50,6 +50,7 @@ fnm exec --using=default node --version | grep -qx "v[0-9.]*" || fail "no defaul
 jq -e ".permissions.allow | length > 0" ~/.claude/settings.json > /dev/null || fail "Claude settings"
 [ -s ~/.claude/CLAUDE.profile.md ] && [ -e ~/.claude/skills/commit/SKILL.md ] || fail "Claude profile or skills"
 claude --version > /dev/null || fail "claude"
+for mod in ~/.dotFiles/claude/mods/*/; do claude plugin test "$mod" || fail "tests of $mod"; done
 case "$(git version)" in *" 2.34."*) style=diff3 ;; *) style=zdiff3 ;; esac
 [ "$(git config merge.conflictstyle)" = "$style" ] || fail "conflictstyle is not $style"
 git -C ~/.fzf checkout -q -b test && git -C ~/.fzf checkout -q - || fail "git checkout"
