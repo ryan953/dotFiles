@@ -1,110 +1,66 @@
-# Mod UI reference: "CSS" and pane constraints
+# Mod UI notes
 
-Checked against `.claude-plugin/types/claude-code/index.d.ts` (Claude Code 2.1.330 build), the plugin-authoring `reference.md` and `look.md`, and `hooks/register.tsx`. A point marked **unverified** is not in the types and was not tested.
+Traps and recipes for drawing in a Claude Code mod, checked against version 2.1.358. They cover what is easy to miss. For the full list of props, events and limits, load the `plugin-authoring` skill, or search `.claude-plugin/types/claude-code/index.d.ts`, which Claude Code writes into a mod's folder when it loads the mod. Where these notes and the types disagree, the types are right.
 
-## 1. Is there CSS?
+## Styling
 
-No stylesheet, no `className`, no `style` prop. The only inputs are typed props. A prop that is not in the type refuses the tree, and the hook is skipped alone (`ui.render hook skipped: returned the wrong shape`).
+There is no stylesheet, `className` or `style` prop. An element takes only the props in its type, and one unknown prop makes Claude Code skip the whole hook. That includes CSS habits such as `opacity`, `zIndex`, `maxWidth`, `borderRadius` and `display="grid"`.
 
-| Group | Props (`BoxProps`, `TextProps`) |
-|---|---|
-| Flex | `flexDirection`, `flexGrow`, `flexShrink`, `flexWrap`, `alignItems`, `alignSelf`, `justifyContent` |
-| Gap | `gap`, `columnGap`, `rowGap` |
-| Size | `width`, `height`, `minWidth`, `minHeight` (all `number \| string`) |
-| Margin / padding | `margin`, `marginX/Y/Top/Bottom/Left/Right`, same set for `padding` (all `Space`) |
-| Paint | `borderStyle` (`string`), `borderColor`, `borderDimColor`, `backgroundColor` |
-| Overflow / display | `overflow: 'visible' \| 'hidden'`, `overflowX: 'visible' \| 'scroll'`, `display: 'flex' \| 'none'` |
-| Position | `position: 'relative' \| 'absolute'` with `top`, `left`, `right`, `bottom` (integer cells, negative allowed). They move only an absolute Box. |
-| Hover | `key` (makes a hover scope) and `hover: BoxHoverProps` (`scope`, `borderColor`, `backgroundColor`, `display: 'flex'`, offsets) |
-| Text | `size` (`caption`, `footnote`, `body`, `heading`, `title`), `weight` (`regular`, `medium`, `semibold`, `bold`), `color`, `backgroundColor`, `dimColor`, `mono`, `tabular`, `italic`, `underline`, `strikethrough`, `inverse`, `dir`, `wrap`, `maxLines`, `hover: TextHoverProps` |
+Real CSS works only in a `<style>` inside an `Svg`. `$.theme.set({ style })` restyles the messages in the desktop app, and does not reach a pane.
 
-- `Text` `bold` is deprecated: `bold: true` is read as `weight: 'semibold'`.
-- `wrap` values: `wrap`, `end`, `middle`, `truncate`, `truncate-start`, `truncate-middle`, `truncate-end`, `clip`.
-- Not available: `z-index`, `border-radius`, `box-shadow`, `opacity`, `transform`, `grid`, `line-height`, `font-family`, `max-width`. `Elements` has no Grid or details element.
+- **Spacing:** a number is character cells everywhere. The steps `xs` to `xl` differ between surfaces, so use numbers when the layout has to match.
+- **Width:** `Box` takes cells or a percentage of its parent, such as `"48%"`.
+- **Color:** use a theme key such as `error` or `inactive`, so that the color follows the person's theme. Palette names such as `surface-0` are for themes, and a `Box` does not know them.
 
-Real CSS exists in three places only:
+## Surfaces
 
-| Place | What is allowed |
-|---|---|
-| `<style>` inside an `Svg` `source` | Normal CSS, including animation, `:hover` (needs `isInteractive`), `@media`, `@container`, `light-dark()`, `prefers-color-scheme`. |
-| `$.theme.set({ style })` | Typed rules (`ThemeStyle`) for `Text`, `Heading`, `UserMessage`, `AssistantMessage`, `ToolUse`. Restyles messages on desktop. Does not style a pane. Ranges: `radius` 0-64, `borderWidth` 0-8, `padding` 0-48, `fontSize` 11-28, `rotate` +-3. |
-| `$.theme.set({ backdrop })` | A scene (an `Svg` drawn by a `Backdrop` hook) or a still ground (`{ color }`, `{ gradient }`, `{ vector }`). |
-
-An `Svg` (and so a backdrop) refuses:
-- `<image>`, `feImage`, `foreignObject`, `@font-face`, `@import`, `image-set()`, `src()`, `cross-fade()`
-- `data:` URLs, base64, any `url()` or `href` except a local `#fragment`
-- a backslash in `<style>`, CDATA, DOCTYPE, ENTITY, `<?`, an element inside `<style>`, a bare `&`
-- `source` over 131,072 characters
-
-A backdrop answer may hold only `Box`, `Text`, `Svg` and one `Shader`.
-
-## 2. Units and values
-
-| Item | Rule |
-|---|---|
-| `Space` | `number \| 'xs' \| 'sm' \| 'md' \| 'lg' \| 'xl'`. A number is character cells on every surface. |
-| Steps, terminal and VS Code | Across: `xs`/`sm` 1, `md` 2, `lg` 3, `xl` 4. Down: `xs`/`sm` 0, `md`/`lg` 1, `xl` 2. |
-| Steps, desktop and mobile | Own scales. A step can differ from the cells above. Use numbers for the same layout everywhere. |
-| Percent widths | `width` is `number \| string`. **Unverified** for `Box`: only `Client` documents "a percentage of the parent". `register.tsx` computes `CARD_WIDTH[cols]` in cells from `bodyColumns` instead. |
-| `Svg` size | CSS pixels. |
-| Theme-rule lengths | Points. |
-| `Color` | `ThemeKey \| (string & {})`. Keys: `text`, `inactive`, `subtle`, `success`, `error`, `warning`, `claude`, `permission`, `diffAdded` and others. Any other string is a raw color (`red`, `#hex`). |
-| Palette names | `surface-0`..`surface-3`, `text-primary`, `border`, `bg-pro`, `fill-accent` and others (`ThemeColorName`). For theme and backdrop inputs. A drawn `Box` takes `Color`, not these names. |
-| Backdrop glass `tint` | Raw `#hex`, `rgb()`, `rgba()`, `hsl()`, `hsla()` only. |
-
-## 3. Surface differences
+`Box`, `Text`, `Button`, `Input`, `Select`, `Link`, `Code`, `Markdown` and `Progress` are in every surface's table. The rest differ:
 
 | | terminal | desktop | mobile | vscode |
 |---|---|---|---|---|
-| `Box`, `Text`, `Button`, `Input`, `Select`, `Link`, `Code`, `Markdown`, `Progress` | yes | yes | yes | yes |
-| `Svg` | **no** | yes | yes | yes |
-| `Shader` (backdrop only) | no | yes | yes | no |
+| `Svg` | no | yes | yes | yes |
 | `Client` | yes | yes | no | no |
-| `Raster`, `Image` | yes (only here) | no | no | no |
+| `Raster` | yes | no | no | no |
+| `Image` | in some terminals, else its `alt` | yes | its `alt` | its `alt` |
+| `Shader` (backdrop only) | no | yes | yes | no |
 
-- **Terminal:** ignores `size` and `mono`. Draws `semibold` and `bold` as bold, and cannot draw a lighter weight inside bold. Cannot scroll sideways: `overflowX="scroll"` cuts at the edge. `Button` is `[ label ]`, or `1: label` with `plain` and `hotkey`. A row `Box` draws Buttons with no gap, where desktop adds `xs`.
-- **Desktop and VS Code:** `wrap` always cuts at the end.
-- **Mobile:** a cut at the end still wraps unless `maxLines` is set. `Input` and `Select` draw nothing unless the app asked for them. `ToolUse` is one quiet line, or a card if `borderStyle` or `backgroundColor` is set.
-- **Hover:** needs a keyed `Box` or a `scope`. No hook runs. Backdrops draw no `hover`.
+- **Terminal:** ignores `size`, so do not show importance by size alone.
+- **Terminal and VS Code:** cannot scroll sideways. `overflowX="scroll"` cuts each line at the edge.
+- **Desktop and VS Code:** always cut a long line at its end, even with `truncate-start` or `truncate-middle`.
+- **Mobile:** wraps a cut line unless `maxLines` is set. An app that does not support `Input` or `Select` shows nothing in its place, and the hook cannot tell.
 
-## 4. A new pane ("tab panel")
+## Panes
 
-| Topic | Rule |
-|---|---|
-| Open | `await $.ui.open({ id, title?, focus?, closeOnEscape?, holdToasts?, backgroundColor?, rows?, columns?, placement? })`. `id` is 1-64 letters, digits, `_`, `-`. One pane per id; a second open retitles. |
-| Draw | `on('ui.render', { component: 'Pane', requestId: id }, ...)`. |
-| Result | `{ isPlaced: true }` or `{ isPlaced: false, reason }`. A pane opened unasked needs about 144 columns (110 if the person opened it before). Under that it waits undrawn. |
-| Seat | `placement` is `dock` (beside the transcript; fullscreen terminal from 110 columns), `inline` (above the prompt) or `widget` (desktop only, small, clicks may not reach it). Treat any other value as `dock`. |
-| Size you request | `rows` is the inline height (default a third of the space). `columns` is the dock width (at most 45% of the terminal, at least 24). `placement: 'widget'` is a request. All are requests only: a size the person dragged wins, and the dock ignores `rows`. |
-| Size you get | Draw to `e.props.bodyColumns`, not `e.viewport.columns`; it is narrower in a dock. A width change redraws. A height change alone does not. |
-| Scroll | Engine-owned. `e.props.scroll` is `{ offset, bodyRows }`, read-only. Inline, the frame fits the tree. Docked, the person scrolls with the arrows while focused. |
-| Focus and keys | `focus: true` is a request, honored only while the prompt is idle with an empty composer. Focused: Tab and arrows walk the buttons, a `Button` `hotkey` (one digit or lowercase letter) presses it, Esc returns the keys. `closeOnEscape` makes Esc close the pane. Read `isFocused`. |
-| Redraw | No DOM. Keep values in `$.state`, declared in the contract `types/index.d.ts`. `await $.state.get(ref)` while drawing subscribes the pane; a later set redraws it. `$.ui.invalidate` covers other cases. Module variables are lost on hot reload. |
-| Write rule | A render hook may not write: `$.state.set` while drawing is denied. Write from `onPress` or another event with `update($, atom, fn)`, not from a value captured at draw time. |
-| Handlers | Live in the module, keyed. Give every `Button` in a list its own `key`. |
+- **Opening:** a pane that the person asked for opens at any width. One that the mod opens by itself stays undrawn on a terminal under 144 columns, or 110 if the person asked for it before. Check `isPlaced` in the result.
+- **Size:** `rows`, `columns`, `placement` and `focus` are requests. Lay out to `e.props.bodyColumns`, because a docked pane is narrower than `e.viewport.columns`. A change of height alone does not redraw.
+- **Seat:** `e.props.placement` is `dock`, `inline`, `widget` or `full`. In a `widget`, draw what reads at a glance, because clicks may not reach it.
+- **State:** keep values in `$.state`, because module variables are lost on reload. Reading one while drawing makes the pane redraw when it changes. Writing while drawing is denied, so write from `onPress` or another event, with `update($, atom, fn)`.
+- **Lists:** give each `Button` its own `key`, or a redraw can mix them up.
 
-Limits that refuse or cut a drawing:
-- Invalid tree: the hook is skipped alone. If the final tree is invalid the engine draws its own, or closes the pane (`the pane was closed`).
-- Text: the first 100,000 characters draw; the rest is cut with a note. A long text does not refuse the tree.
-- Names: 10,000 characters for `Code` `language`/`path`, `Client` `key`/`module`, and image, raster and markdown `key`.
-- `Link` `href`: 2,048 characters. `Svg` `source`: 131,072 characters.
-- Props: keys and short strings over 100,000 characters, or nesting past 32 levels, draw as received.
-- `Button` children: strings and `Text` only. `Svg` has no children.
-- Dialog (`AskUserQuestion`) row caps: 12 on the terminal, 48 elsewhere. No such cap was found for a pane.
+## Recipes
 
-## 5. How to fake things
+A grid of cards, with the number of columns taken from the pane's width. The percentages leave room for the gaps:
+
+```tsx
+const cols = e.props.bodyColumns >= 120 ? 3 : e.props.bodyColumns >= 70 ? 2 : 1
+const width = { 1: '100%', 2: '48%', 3: '31%' }[cols]
+
+<Box flexWrap="wrap" columnGap={1} rowGap={1}>
+  {items.map(item => (
+    <Box key={item.id} width={width} flexDirection="column" borderStyle="round" paddingX={1}>
+      <Text wrap="truncate-end" maxLines={1}>{item.title}</Text>
+    </Box>
+  ))}
+</Box>
+```
 
 | Need | Use |
 |---|---|
-| Grid | `Box flexWrap="wrap" columnGap rowGap`, each child a fixed-width cell. Pick the column count from `bodyColumns`. See `register.tsx` lines 318-384. |
-| Card | `Box flexDirection="column" borderStyle="round" borderColor paddingX={1}`. `borderStyle` is typed `string`; only `"round"` is confirmed. |
-| Table | One `Text` per row inside `Box overflowX="scroll"`, with `mono` and `tabular`. The terminal cuts rows instead of scrolling. Or a `Box` row per line with fixed-width cell `Box`es. |
-| Collapsible section | A `Button` heading plus an `isOpen` atom. Render children only when open. `display="none"` also hides a `Box`. |
-| Badge | `<Text size="caption" color=... inverse>` or `backgroundColor`, with spaces as padding. The terminal ignores `size`. |
-| Divider | A `Text` of `─` repeated to `bodyColumns`, or a `Box` with a border on one side. |
-| Tooltip / popover | A keyed `Box` holding a `position="absolute"` child with `display="none"` and `hover={{ display: 'flex' }}`. |
-| Progress | `Progress` with `label` and `value` 0 to 1. |
-| Truncated row | `Text wrap="truncate-end"` and `maxLines`. |
-| Shape or chart | `Svg` (not terminal) or `Raster` (terminal only) for a grid of colored cells. |
-
-**Unverified:** percent widths on `Box`; `borderStyle` values other than `round`.
+| Table | `Box overflowX="scroll"` around one `Text mono` per row |
+| Collapsible section | A `Button` as the heading and a `$.state` value. Draw the children only when it is open. |
+| Badge | `Text inverse` with a space on each side |
+| Divider | A `Text` of `─` repeated `bodyColumns` times |
+| Tooltip | A `Box` with a `key`, holding a `Box position="absolute" display="none" hover={{ display: 'flex' }}` |
+| Progress of a task | `Progress` |
+| Level, such as usage | A colored `Box` with a percentage `width`, inside a `Box` with a `backgroundColor` |
+| Chart | `Svg`, and `Raster` on the terminal |
