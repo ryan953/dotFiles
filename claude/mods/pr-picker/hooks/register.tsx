@@ -125,6 +125,16 @@ async function openDiff($: EngineInterface, pr: Pr) {
   $.ui.toast(isFilled ? `Your notes on #${pr.number} are in the prompt box.` : `Your notes on #${pr.number} are in revdiff's history.`)
 }
 
+async function openNit($: EngineInterface, pr: Pr) {
+  try {
+    const { exitCode, stderr } = await $.process.run(['open', pr.url.replace(/^https:/, 'nit:')])
+    if (exitCode === 0) return
+    $.ui.toast(`Nit did not open. Install it with "brew install sidwebworks/tap/nit", then run "nit" one time. ${stderr.trim()}`, { timeoutMs: 8000 })
+  } catch (e) {
+    $.ui.toast(`#${pr.number}: ${message(e)}`, { timeoutMs: 8000 })
+  }
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -160,6 +170,8 @@ export const register: Register = on => {
         <Box gap={1} alignItems="center">
           <Button key={`look:${pr.url}`} label="Look" onPress={() => prepare($, `/code-review low ${pr.url}`)} />
           <Button key={`diff:${pr.url}`} label="Diff" onPress={() => void openDiff($, pr)} />
+          {/* A Link takes only https: in the desktop app. */}
+          <Button key={`nit:${pr.url}`} label="Nit" onPress={() => void openNit($, pr)} />
           <Button key={`approve:${pr.url}`} label="Approve" onPress={() => prepare($, `/approve-pr ${pr.url}`)} />
           <Link href={`${pr.url}/files`} label="Open" />
         </Box>

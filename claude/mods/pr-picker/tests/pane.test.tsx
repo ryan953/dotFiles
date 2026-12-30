@@ -24,10 +24,10 @@ const node = (over: object = {}) => ({
   ...over,
 })
 
-type World = { blockedList?: string; nodes?: object[]; draft?: string; page?: string; diff?: { out: string[]; err?: string; code: number }; store?: Record<string, unknown> }
+type World = { blockedList?: string; nodes?: object[]; draft?: string; nitExit?: number; page?: string; diff?: { out: string[]; err?: string; code: number }; store?: Record<string, unknown> }
 
 function engine(on: any, world: World = {}) {
-  const seen = { queries: [] as string[], fills: [] as any[], toasts: [] as string[], spawned: [] as string[][] }
+  const seen = { queries: [] as string[], fills: [] as any[], toasts: [] as string[], spawned: [] as string[][], opened: [] as string[] }
   mock.store(on, world.store ?? {})
   on('session.start', (_: unknown, e: any) => ({ cwd: e.cwd }))
   on('command.register', () => ({ value: { command: 'prs' } }))
@@ -44,6 +44,11 @@ function engine(on: any, world: World = {}) {
   on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_ROOT: '/mod' } }))
   on('process.run', (_: unknown, e: any) => {
     const ok = (stdout: string) => ({ value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
+    if (e.argv[0] === 'open') {
+      seen.opened.push(e.argv[1])
+      const exitCode = world.nitExit ?? 0
+      return { value: { ...ok('').value, exitCode, stderr: exitCode ? 'No application knows how to open it.\n' : '' } }
+    }
     if (e.argv[0] === 'curl') return ok(world.page ?? '<html></html>')
     seen.queries.push(e.argv.find((a: string) => a.startsWith('q=')).slice(2))
     const isBlocked = world.blockedList && seen.queries.at(-1)!.includes(world.blockedList)
@@ -129,6 +134,25 @@ test('Diff shows why it did not open', async ($, on) => {
   await until(() => seen.toasts.length > 0)
   expect(seen.toasts).toEqual(['#7: tmux is not running. Start it in a terminal first.'])
   expect(seen.fills).toEqual([])
+  await ui.unmount()
+})
+
+test('Nit opens the PR in the Nit app', async ($, on) => {
+  const seen = engine(on)
+  const ui = await openPane($)
+  await $.ui.press({ plugin: 'pr-picker', key: `nit:${URL}` })
+  await until(() => seen.opened.length > 0)
+  expect(seen.opened).toEqual(['nit://github.com/o/r/pull/7'])
+  expect(seen.toasts).toEqual([])
+  await ui.unmount()
+})
+
+test('Nit says how to install it when no app takes the link', async ($, on) => {
+  const seen = engine(on, { nitExit: 1 })
+  const ui = await openPane($)
+  await $.ui.press({ plugin: 'pr-picker', key: `nit:${URL}` })
+  await until(() => seen.toasts.length > 0)
+  expect(seen.toasts[0]).toMatch(/brew install sidwebworks\/tap\/nit.*No application knows/)
   await ui.unmount()
 })
 
