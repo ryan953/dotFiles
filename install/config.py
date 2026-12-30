@@ -12,7 +12,6 @@ ONLY = {
         ".config/ghostty/",
         ".config/revdiff/",
         ".claude/plugins/data/revdiff-revdiff/",
-        ".ssh/config.darwin",
         "Library/",
         "bin/alacritty-hints",
         "bin/check-brew-drift.sh",
@@ -119,12 +118,15 @@ REMOVED_LINKS = [
     ".config/alacritty/alacritty.default.yml",
     ".config/alacritty/main.yml",
     ".config/dex/dex.toml",
+    ".ssh/config.darwin",
     ".tmux/version_2.3_up.conf",
     "bin/alacritty-hint-open",
     "bin/alacritty-hints-dex-refresh",
     "bin/brave",
     "bin/repo-metrics-sentry-commits",
     "bin/repo-metrics-sentry-prs",
+    "bin/ssh-add-keys",
+    "bin/ssh-create-key",
     "bin/task",
 ]
 
