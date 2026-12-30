@@ -65,7 +65,7 @@ LINUX_BINARIES = [
 FNM = github("Schniz/fnm", "v1.39.0")
 FNM_ARCHIVE = "fnm-arm64.zip" if ARM else "fnm-linux.zip"
 
-ALACRITTY = github("alacritty/alacritty", "v0.16.1")
+ALACRITTY = github("alacritty/alacritty", "v0.17.0")
 
 GH_EXTENSIONS = [github("seachicken/gh-poi", "v0.18.8"), github("github/gh-stack", "v0.3.0")]
 
