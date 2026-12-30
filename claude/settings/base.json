@@ -78,7 +78,7 @@
       "mcp__claude_ai_Sentry__*",
       "mcp__plugin_sentry_sentry__*",
       "mcp__sentry__*",
-      "Skill(approve-pr)",
+      "Skill(pr-approve)",
       "Skill(diff)",
       "Skill(done)",
       "Skill(frontend-conventions)",
