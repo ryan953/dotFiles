@@ -1,3 +1,7 @@
+# Bash reads only the first of ~/.bash_profile and ~/.profile. Ubuntu's ~/.profile loads
+# ~/.bashrc and adds ~/.local/bin to PATH.
+[ -f "$HOME/.profile" ] && . "$HOME/.profile"
+
 export CLICOLOR=1
 export EDITOR="vim"
 export HISTCONTROL=ignoreboth # don't put duplicate lines in the history. See bash(1) for more options
@@ -29,7 +33,9 @@ set output-meta on
 set convert-meta off
 
 alias less='less -R'
-alias ls='CLICOLOR_FORCE=1 ls -G'
+if [ "$(uname)" = Darwin ]; then
+	alias ls='CLICOLOR_FORCE=1 ls -G' # GNU ls colors with --color, and -G hides the group
+fi
 alias subl='subl -a -n'
 alias subl-head='subl --add --project=~/code/pinboard $(git files -r HEAD)'
 
@@ -87,14 +93,19 @@ gitPreAutoStatusCommands=(
   'rebase'
 )
 
-function git() {
-  command git "${@}"
+# Not in scripts and agents (`bash -lc`): the status would hide that the command failed
+if [[ $- == *i* ]]; then
+  function git() {
+    command git "${@}"
+    local code=$?
 
-  if [[ " ${gitPreAutoStatusCommands[@]} " =~ " ${1} " ]]; then
-    echo  # empty line
-    command git status
-  fi
-}
+    if [[ " ${gitPreAutoStatusCommands[@]} " =~ " ${1} " ]]; then
+      echo  # empty line
+      command git status
+    fi
+    return $code
+  }
+fi
 
 if command -v fnm > /dev/null; then
 	eval "$(fnm env --use-on-cd --version-file-strategy=recursive --shell bash)"
