@@ -88,7 +88,6 @@
       "Skill(local-pr-review)",
       "Skill(meat-pr-review)",
       "Skill(pr-classifier)",
-      "Skill(spawn)",
       "Skill(trigger-autofix)",
       "Skill(sentry-skills:*)",
       "WebFetch(domain:cli.github.com)",
