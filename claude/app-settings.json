@@ -1,0 +1,68 @@
+{
+  "preferences": {
+    "ccRemoteControlDefaultEnabled": false,
+    "remoteControlExcludedFolders": [],
+    "remoteControlPinnedFolders": [
+      "$HOME/.agents/skills",
+      "$HOME/.dotFiles",
+      "$HOME/code"
+    ],
+    "coworkBrowserToolsEnabled": true,
+    "coworkPreferredBrowser": "built_in",
+    "coworkWebSearchEnabled": true,
+    "launchPreviewStorage": "shared",
+    "ccdScheduledTasksEnabled": true,
+    "coworkScheduledTasksEnabled": true,
+    "sidebarMode": "epitaxy",
+    "coworkModelAutoFallbackByAccount": {
+      "$ACCOUNT": true
+    },
+    "epitaxyPrefs": {
+      "cc-landing-worktree-enabled": false,
+      "claude-code-preferred-editor": "vscode",
+      "epitaxy-diff-hide-whitespace": true,
+      "epitaxy-pr-create-mode": "create",
+      "epitaxy-transcript-links-in-preview": false
+    }
+  },
+  "presets": {
+    "code @ local": {
+      "target": {
+        "kind": "local",
+        "cwd": "$HOME/code"
+      },
+      "settings": {
+        "modelId": "claude-opus-5-5",
+        "effort": "high",
+        "worktree": false
+      }
+    },
+    "sentry": {
+      "target": {
+        "kind": "local",
+        "cwd": "$HOME/code/sentry"
+      },
+      "settings": {
+        "modelId": "claude-opus-5-6",
+        "effort": "medium",
+        "worktree": false
+      }
+    }
+  },
+  "code_tab": {
+    "branch_prefix": "ryan953",
+    "auto_archive_on_pr_close": false,
+    "auto_archive_inactive_days": 0,
+    "connect_new_sessions_to_remote_control": false,
+    "output_style": "default",
+    "draw_attention_on_notifications": false,
+    "notification_sound": "system",
+    "keep_awake_while_working": true,
+    "keep_awake_on_battery": true,
+    "prompt_suggestions": true,
+    "worktree_location": "Inside the project (<repo>/.claude/worktrees)",
+    "browser_tools": "On",
+    "summary_and_next_steps": "On",
+    "unrelated_task": "Ask me"
+  }
+}

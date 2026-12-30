@@ -413,6 +413,71 @@ class ClaudeSettingsTest(unittest.TestCase):
         self.assertNotIn("Notification", self.build("srv")["hooks"])
 
 
+class ClaudeAppSettingsTest(TempDirTest):
+    """Compares the desktop app's settings on this laptop with the reference in the repo."""
+
+    REFERENCE = {
+        "preferences": {
+            "folders": ["$HOME/code", "$HOME/gone"],
+            "fallback": {"$ACCOUNT": True},
+            "epitaxyPrefs": {"mode": "draft"},
+            "missing": 1,
+        },
+        "presets": {"code": {"target": {"cwd": "$HOME"}, "settings": {"effort": "high"}}},
+    }
+
+    def drift(self, folders, mode, presets):
+        home, repo = self.dir / "home", self.dir / "claude"
+        app = home / "Library/Application Support/Claude"
+        app.mkdir(parents=True)
+        repo.mkdir()
+        preferences = {
+            "folders": [f"{home}/{folder}" for folder in folders],
+            "fallback": {"account-1": True, "account-2": False},
+            "epitaxyPrefs": {"mode": mode},
+            "private": "not in the reference",
+        }
+        for name, data in {
+            "config.json": {"lastKnownAccountUuid": "account-1", "oauth": "token-1"},
+            "claude_desktop_config.json": {"preferences": preferences},
+            "ccd-session-presets.json": {"byAccount": {"account-1": {"presets": presets(str(home))}}},
+        }.items():
+            (app / name).write_text(json.dumps(data))
+        # The script reads the reference next to itself, so it runs from a copy
+        shutil.copy(ROOT / "claude/app-settings.py", repo)
+        (repo / "app-settings.json").write_text(json.dumps(self.REFERENCE))
+        command = [sys.executable, repo / "app-settings.py"]
+        result = subprocess.run(command, capture_output=True, text=True, env={**os.environ, "HOME": str(home)})
+        self.assertEqual(result.stderr, "")
+        return result.returncode, [line for line in result.stdout.splitlines() if line[:2] in ("+ ", "- ", "~ ")]
+
+    def test_lists_only_what_differs_from_the_reference(self):
+        def presets(home):
+            return [
+                {"id": "1", "name": "code", "target": {"cwd": home}, "settings": {"effort": "low"}},
+                {"id": "2", "name": "new", "target": {"cwd": home}},
+            ]
+
+        code, lines = self.drift(["code", "extra"], "create", presets)
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            lines,
+            [
+                '+ preferences.folders[] "$HOME/extra"',
+                '- preferences.folders[] "$HOME/gone"',
+                '~ preferences.epitaxyPrefs.mode: "draft" -> "create"',
+                "- preferences.missing = 1",
+                '~ presets.code.settings.effort: "high" -> "low"',
+                "+ presets.new",
+            ],
+        )
+
+    def test_the_reference_in_the_repo_has_no_home_path(self):
+        text = (ROOT / "claude/app-settings.json").read_text()
+        self.assertNotRegex(text, "/Users/|/home/")
+        self.assertEqual(set(json.loads(text)), {"preferences", "presets", "code_tab"})
+
+
 class LintHookTest(TempDirTest):
     """The hook that lints what Claude edits. Claude sees stderr, and only on exit 2."""
 

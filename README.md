@@ -84,6 +84,11 @@ The `agents` step then installs the plugins that `settings.json` turns on, and l
 The Claude app also writes to `~/.claude/settings.json`. Run `claude-settings-drift` to list those writes, copy the wanted ones into a layer, and run `./install.sh generate`. The hourly update leaves the file alone while it has such writes, so a change to `claude/` waits for that too.
 
 
+# Claude.app settings
+
+The desktop app keeps its own settings and does not sync them between laptops. `claude/app-settings.json` holds the reference values. Run `claude-app-settings-drift` to list where this laptop differs. It changes nothing: fix a difference in the app's Settings, or edit the reference. This repo is public, so keep private repo names and account ids out of the reference.
+
+
 # Auto-pull
 
 `~/bin/dotfiles-pull` runs hourly and fast-forwards this repo to `main`. Then it runs
