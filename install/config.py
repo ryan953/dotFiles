@@ -125,6 +125,8 @@ REMOVED_LINKS = [
     "bin/brave",
     "bin/repo-metrics-sentry-commits",
     "bin/repo-metrics-sentry-prs",
+    "bin/ssh-add-keys",
+    "bin/ssh-create-key",
     "bin/task",
 ]
 
