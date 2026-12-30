@@ -2,6 +2,8 @@
 
 Traps and recipes for drawing in a Claude Code mod, checked against version 2.1.358. They cover what is easy to miss. For the full list of props, events and limits, load the `plugin-authoring` skill, or search `.claude-plugin/types/claude-code/index.d.ts`, which Claude Code writes into a mod's folder when it loads the mod. Where these notes and the types disagree, the types are right.
 
+**Keep this file current.** Claude Code and Claude.app change what a mod can draw. When `claude --version` is newer than the version above, or Claude.app draws something differently, check the notes you rely on against the new types. Correct what changed, and update the version once you have checked the whole file.
+
 ## Styling
 
 There is no stylesheet, `className` or `style` prop. An element takes only the props in its type, and one unknown prop makes Claude Code skip the whole hook. That includes CSS habits such as `opacity`, `zIndex`, `maxWidth`, `borderRadius` and `display="grid"`.
