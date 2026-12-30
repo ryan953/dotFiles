@@ -67,7 +67,7 @@ FNM_ARCHIVE = "fnm-arm64.zip" if ARM else "fnm-linux.zip"
 
 ALACRITTY = github("alacritty/alacritty", "v0.16.1")
 
-GH_EXTENSIONS = [github("seachicken/gh-poi", "v0.18.8"), github("github/gh-stack", "v0.3.0")]
+GH_EXTENSIONS = [github("seachicken/gh-poi", "v0.18.9"), github("github/gh-stack", "v0.3.0")]
 
 # Skills for Claude Code, Codex and OpenCode: a repo, and the folders in it
 # to link. Other people's are pinned, because agents act on what they say.
