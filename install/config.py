@@ -90,6 +90,7 @@ SKILLS = [
 
 # Where a repo in SKILLS may already be checked out for editing, relative to ~. Its
 # skills are linked from there, so an edit is live before it is pushed.
+# ~/bin/dotfiles-pull keeps it up to date, and has the same path.
 LOCAL_SKILLS = {"ryan953/skills": "code/skills"}
 
 # What older versions of this repo left in ~. The cleanup step reports the ones

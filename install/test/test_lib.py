@@ -629,6 +629,69 @@ class GitTest(TempDirTest):
         self.assertEqual(len(updates()), ran)  # not with local work in the way
         self.assertEqual(rc.read_text(), "mine")
 
+    def test_dotfiles_pull_follows_the_same_rules_for_the_skills_checkout(self):
+        home, dotfiles, origin = self.dir / "home", self.dir / "dotfiles", self.dir / "skills"
+        skills = home / "code/skills"
+        skills.parent.mkdir(parents=True)
+
+        def publish(content, repo=origin):
+            (repo / "skill").write_text(content)
+            git(repo, "add", "-A")
+            git(repo, "commit", "-q", "-m", content)
+
+        def pull(ok):
+            """Runs it, and returns what it printed and whether it went on to the update."""
+            (home / "ran").unlink(missing_ok=True)
+            env = {**os.environ, "HOME": str(home)}
+            done = subprocess.run([clone / "templates/bin/dotfiles-pull"], capture_output=True, text=True, env=env)
+            self.assertEqual(done.returncode == 0, ok, done.stderr)
+            return done.stdout, (home / "ran").exists()
+
+        (dotfiles / "templates/bin").mkdir(parents=True)
+        shutil.copy(ROOT / "templates/bin/dotfiles-pull", dotfiles / "templates/bin/dotfiles-pull")
+        (dotfiles / "install.sh").write_text('#!/bin/sh\ncp "$HOME/code/skills/skill" "$HOME/ran"\n')
+        (dotfiles / "install.sh").chmod(0o755)
+        for repo in (dotfiles, origin):
+            git(self.dir, "init", "-q", "-b", "main", repo)
+            publish("one", repo)
+        clone = self.dir / "clone"
+        git(self.dir, "clone", "-q", dotfiles, clone)
+        git(self.dir, "clone", "-q", origin, skills)
+
+        publish("two")
+        self.assertRegex(pull(ok=True)[0], r"two\n$")
+        self.assertEqual((home / "ran").read_text(), "two")  # pulled before the update
+
+        (skills / "other").write_text("unrelated work")
+        publish("three")
+        pull(ok=True)
+        self.assertEqual((skills / "skill").read_text(), "three")
+
+        (skills / "skill").write_text("mine")
+        publish("four")
+        printed, updated = pull(ok=False)
+        self.assertIn(f"Could not pull {skills}", printed)
+        self.assertTrue(updated)  # dotfiles doesn't wait for it
+        self.assertEqual((skills / "skill").read_text(), "mine")
+        self.assertIn("behind 1", git(skills, "status", "-sb"))
+
+        git(skills, "checkout", "-q", "-b", "topic")
+        printed, updated = pull(ok=True)
+        self.assertIn(f"{skills} is on topic", printed)
+        self.assertTrue(updated)
+        self.assertEqual((skills / "skill").read_text(), "mine")
+
+        git(skills, "checkout", "-q", "-f", "main")
+        git(clone, "checkout", "-q", "-b", "topic")
+        printed, updated = pull(ok=True)
+        self.assertFalse(updated)
+        self.assertEqual((skills / "skill").read_text(), "four")  # nor does this wait for dotfiles
+
+        publish("mine", skills)
+        publish("five")
+        pull(ok=False)
+        self.assertIn("ahead 1, behind 1", git(skills, "status", "-sb"))
+
     def test_dotfiles_pull_checks_in_with_sentry(self):
         origin, clone, home = self.dir / "origin", self.dir / "clone", self.dir / "home"
         (origin / "templates/bin").mkdir(parents=True)
