@@ -102,6 +102,9 @@ To leave a task out, give it a reason: `@task("apt", attended="needs sudo")`.
 It never touches local work, and does nothing while the repo is on another branch. The prompt
 shows `dotfiles` when there is something to commit, push or pull by hand.
 
+When `ryan953/skills` is cloned in `~/code/skills`, that is fast-forwarded first, by the same
+rules. The two don't hold each other back, but either one failing to pull fails the run.
+
 It runs from a LaunchAgent on macOS and a systemd user timer on Linux.
 
 ## Sentry

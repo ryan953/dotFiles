@@ -20,7 +20,7 @@ def skills():
         checkout = agents / "sources" / repo.repo
         local = HOME / config.LOCAL_SKILLS.get(repo.repo, "")
         if repo.repo in config.LOCAL_SKILLS and local.is_dir():
-            checkout = local  # somebody works in it, so don't pull
+            checkout = local  # somebody works in it, so only dotfiles-pull pulls it
         else:
             try:
                 ensure_repo(repo.url, checkout, repo.ref)

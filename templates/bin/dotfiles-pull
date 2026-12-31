@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Fast-forwards the dotfiles checkout to GitHub's main, then updates everything
 # that needs neither sudo nor a person: links, packages, plugins and skills.
+# A checkout of ryan953/skills in ~/code/skills is fast-forwarded by the same rules.
 # Runs hourly: from launchd on macOS, from a systemd user timer on Linux.
 #
 # It never stashes, merges or overwrites. When local work is in the way it leaves
@@ -47,6 +48,35 @@ check_in () {
     || echo "Could not report to Sentry"
 }
 
+# Fast-forwards a checkout to GitHub's main. One on another branch is left alone, and
+# that is not a failure. git refuses the merge when it would touch uncommitted work or
+# when the local main has commits that GitHub does not.
+pull_main () {
+  local repo="$1" url branch before
+  # The repos are public, so fetch over https: no ssh key to unlock in the background
+  url="$(git -C "$repo" remote get-url origin | sed -E 's#^(ssh://)?git@github\.com[:/]#https://github.com/#')"
+  if ! git -C "$repo" fetch --quiet "$url" "+refs/heads/main:refs/remotes/origin/main"; then
+    echo "Could not fetch $repo"
+    return 1
+  fi
+
+  branch="$(git -C "$repo" symbolic-ref --quiet --short HEAD || echo "a detached HEAD")"
+  if [ "$branch" != "main" ]; then
+    echo "Not pulling: $repo is on $branch"
+    return
+  fi
+
+  before="$(git -C "$repo" rev-parse HEAD)"
+  if ! git -C "$repo" merge --quiet --ff-only refs/remotes/origin/main; then
+    echo "Could not pull $repo"
+    return 1
+  fi
+  if [ "$(git -C "$repo" rev-parse HEAD)" != "$before" ]; then
+    echo "$(date '+%Y-%m-%d %H:%M') Pulled $repo"
+    git -C "$repo" --no-pager log --oneline "$before..HEAD"
+  fi
+}
+
 main () {
   # launchd and systemd start us with a bare PATH
   export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
@@ -56,25 +86,18 @@ main () {
   check_in in_progress
   trap 'check_in "$result"' EXIT
 
-  local root branch url before log
+  local root log failed=0 skills="$HOME/code/skills"  # LOCAL_SKILLS in install/config.py
   root="$(git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel)"
-  cd "$root"
 
-  # The repo is public, so fetch over https: no ssh key to unlock in the background
-  url="$(git remote get-url origin | sed -E 's#^(ssh://)?git@github\.com[:/]#https://github.com/#')"
-  git fetch --quiet "$url" "+refs/heads/main:refs/remotes/origin/main"
-
-  branch="$(git symbolic-ref --quiet --short HEAD || echo "a detached HEAD")"
-  if [ "$branch" != "main" ]; then
-    echo "Not pulling: $root is on $branch"
-    return
+  # Before the update, which links the skills that are new. Work in the way here is no
+  # reason to hold back dotfiles, so the run goes on and fails at the end.
+  if [ -d "$skills" ]; then
+    pull_main "$skills" || failed=1
   fi
 
-  before="$(git rev-parse HEAD)"
-  git merge --quiet --ff-only refs/remotes/origin/main
-  if [ "$(git rev-parse HEAD)" != "$before" ]; then
-    echo "$(date '+%Y-%m-%d %H:%M') Pulled $root"
-    git --no-pager log --oneline "$before..HEAD"
+  pull_main "$root"
+  if [ "$(git -C "$root" branch --show-current)" != "main" ]; then
+    return "$failed"
   fi
 
   # Also without new commits: skills and vim plugins follow their own repos
@@ -85,6 +108,7 @@ main () {
     grep '✘ [a-z]' "$log" || tail -n 5 "$log"
     return 1
   fi
+  return "$failed"
 }
 
 main "$@"; result=ok
