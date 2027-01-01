@@ -99,6 +99,8 @@ tasks, and the output of the last run is in `~/.local/state/dotfiles/update.log`
 
 To leave a task out, give it a reason: `@task("apt", attended="needs sudo")`.
 
+On a machine that needs only some of the tasks, name them: `dotfiles-pull link agents`.
+
 It never touches local work, and does nothing while the repo is on another branch. The prompt
 shows `dotfiles` when there is something to commit, push or pull by hand.
 

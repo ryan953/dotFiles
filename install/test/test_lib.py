@@ -590,8 +590,8 @@ class GitTest(TempDirTest):
             git(origin, "add", "-A")
             git(origin, "commit", "-q", "-m", content)
 
-        def pull():
-            return subprocess.run([self.dir / "pull"], check=True, capture_output=True, text=True, env=env).stdout
+        def pull(*tasks):
+            return subprocess.run([self.dir / "pull", *tasks], check=True, capture_output=True, text=True, env=env).stdout
 
         git(self.dir, "init", "-q", "-b", "main", origin)
         publish("one")
@@ -607,7 +607,8 @@ class GitTest(TempDirTest):
 
         (clone / "other").write_text("unrelated work")
         publish("three")
-        pull()
+        pull("link", "agents")
+        self.assertEqual(updates()[-1], "link agents --update")
         self.assertEqual(rc.read_text(), "three")
 
         (home / "fail").touch()
