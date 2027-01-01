@@ -6,6 +6,10 @@
 #
 # It never stashes, merges or overwrites. When local work is in the way it leaves
 # everything as it is and exits 1, and the prompt shows how far behind we are.
+#
+# Arguments name the install tasks to run, for a machine that needs only some of them:
+# `dotfiles-pull link agents`. Without them it runs every task that --update allows.
+#
 # Run ./install.sh yourself for the rest. `./install.sh --list --update` shows what
 # this runs. The output of the last update is in ~/.local/state/dotfiles/update.log.
 #
@@ -103,7 +107,7 @@ main () {
   # Also without new commits: skills and vim plugins follow their own repos
   log="$HOME/.local/state/dotfiles/update.log"
   mkdir -p "$(dirname "$log")"
-  if ! "$root/install.sh" --update > "$log" 2>&1 < /dev/null; then
+  if ! "$root/install.sh" "$@" --update > "$log" 2>&1 < /dev/null; then
     echo "$(date '+%Y-%m-%d %H:%M') The update failed. See $log"
     grep '✘ [a-z]' "$log" || tail -n 5 "$log"
     return 1
