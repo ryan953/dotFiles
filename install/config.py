@@ -84,8 +84,8 @@ SKILLS = [
             "skills/skill-writer",
         ],
     ),
-    (git("vercel-labs/agent-browser", "main", "4afc37cda839e2b6c6811c8967cfea98e8193492"), ["skills/agent-browser"]),
-    (git("umputun/revdiff", "master", "fd113ae02ef0e448330696ff117be56f2a1065b8"), ["plugins/codex/skills/revdiff"]),
+    (git("vercel-labs/agent-browser", "main", "e8d8cd2531f4b945c2d442b23cdadad7f80d3b80"), ["skills/agent-browser"]),
+    (git("umputun/revdiff", "master", "bd7ac1c0ef8366b1594cdaaa75203ad54dff5975"), ["plugins/codex/skills/revdiff"]),
 ]
 
 # Where a repo in SKILLS may already be checked out for editing, relative to ~. Its
